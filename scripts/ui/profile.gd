@@ -89,6 +89,7 @@ var last_tick := 0.0
 var castle_seed := 0
 # ИЗМЕНЕНО 24.12, 05:00 (Никита: «угроза — дополнительный бар, от неё зависит число волн в следующем бою»):
 var threat := 30.0                         # угроза 0…100 %
+var seen_enemies: Array = []                # ИЗМЕНЕНО 25.12, 02:35: БЕСТИАРИЙ — какие виды монстров игрок уже видел
 var last_recon := 0.0                      # когда вертолёт последний раз летал на разведку (unix-время)
 var nickname := ""                         # ИЗМЕНЕНО (23:49): имя игрока для профиля (пусто → «Командир»)                       # ИЗМЕНЕНО (22:26): «зерно» раскладки двора (дорожки, ларьки) — своё у игрока                       # ИЗМЕНЕНО: когда последний раз считали производство (unix-время, сек)
 
@@ -399,6 +400,7 @@ func _save() -> void:
 	cfg.set_value("profile", "nickname", nickname)
 	cfg.set_value("profile", "threat", threat)          # ИЗМЕНЕНО 24.12, 05:00
 	cfg.set_value("profile", "last_recon", last_recon)
+	cfg.set_value("profile", "seen_enemies", seen_enemies)   # ИЗМЕНЕНО 25.12, 02:35
 	cfg.save(SAVE_PATH)
 
 
@@ -429,6 +431,14 @@ func _load() -> void:
 	nickname = cfg.get_value("profile", "nickname", "")
 	threat = cfg.get_value("profile", "threat", 30.0)   # ИЗМЕНЕНО 24.12, 05:00
 	last_recon = cfg.get_value("profile", "last_recon", 0.0)
+	seen_enemies = cfg.get_value("profile", "seen_enemies", [])   # ИЗМЕНЕНО 25.12, 02:35
+
+
+# ИЗМЕНЕНО 25.12, 02:35: отметить вид монстра как «увиденный» — тогда в бестиарии открывается его страница
+func mark_seen(kind: String) -> void:
+	if not seen_enemies.has(kind):
+		seen_enemies.append(kind)
+		_save()
 
 
 # Сбросить прогресс (для теста)
@@ -441,6 +451,7 @@ func reset() -> void:
 	castle_reveal_pending = castle_unlocked
 	stats = {"runs": 0, "maps_cleared": 0, "best_wave": 0, "total_waves": 0}
 	storage = {}
+	seen_enemies = []
 	last_tick = Time.get_unix_time_from_system()
 	_save()
 

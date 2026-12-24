@@ -555,6 +555,9 @@ func _build_build_panel() -> void:
 	_ui.add_child(_build_panel)
 
 
+const Bestiary = preload("res://scripts/ui/bestiary.gd")   # ИЗМЕНЕНО 25.12, 02:50
+var _lab_tab := "research"
+
 func _on_plot_selected(id: String) -> void:
 	_build_id = id
 	for child in _build_panel.get_children():
@@ -573,6 +576,37 @@ func _on_plot_selected(id: String) -> void:
 	head_row.add_child(UISkin.icon(UISkin.BUILDING_ICONS.get(id, "bld_hq"), 72))
 	head_row.add_child(_label(head, 32, Color(1.0, 0.85, 0.5), false))
 	col.add_child(head_row)
+	# ИЗМЕНЕНО 25.12, 02:50 (Никита: «в лаборатории 2 вкладки: Исследования и Бестиарий»).
+	#   Вкладки — две кнопки; выбранная подсвечена. «Исследования» — обычное окно здания (ниже),
+	#   «Бестиарий» — справочник по увиденным монстрам (bestiary.gd) с прокруткой.
+	if id == "lab" and level > 0:
+		var tabs := HBoxContainer.new()
+		tabs.add_theme_constant_override("separation", 10)
+		tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.add_child(tabs)
+		for t in [["research", tr("Research")], ["bestiary", tr("Bestiary")]]:
+			var tb := Button.new()
+			tb.text = t[1]
+			tb.custom_minimum_size = Vector2(220, 56)
+			tb.add_theme_font_size_override("font_size", 24)
+			_style_button(tb, Color(0.35, 0.28, 0.1) if _lab_tab == t[0] else Color(0.15, 0.14, 0.12))
+			tb.pressed.connect(func(): _lab_tab = t[0]; _on_plot_selected("lab"))
+			tabs.add_child(tb)
+		if _lab_tab == "bestiary":
+			var sc := ScrollContainer.new()
+			sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			var vw: float = get_viewport().get_visible_rect().size.x
+			sc.custom_minimum_size = Vector2(vw * 0.82, get_viewport().get_visible_rect().size.y * 0.5)
+			sc.add_child(Bestiary.build(vw * 0.8))
+			col.add_child(sc)
+			var close_b := Button.new()
+			close_b.text = "Close"
+			close_b.add_theme_font_size_override("font_size", 28)
+			_style_button(close_b)
+			close_b.pressed.connect(func(): _build_panel.visible = false)
+			col.add_child(close_b)
+			_build_panel.visible = true
+			return
 	var desc := _label(tr(info.desc), 22, Color(0.9, 0.86, 0.78))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(desc)

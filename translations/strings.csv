@@ -404,3 +404,27 @@ Dmg %d,Dmg %d,Урон %d
 Rng %d m,Rng %d m,Дальн. %d м
 Blast %.1f m,Blast %.1f m,Взрыв %.1f м
 Acc %d%%,Acc %d%%,Точн. %d%%
+Research,Research,Исследования
+Bestiary,Bestiary,Бестиарий
+Monsters met: %d / %d,Monsters met: %d / %d,Встречено монстров: %d из %d
+Not met yet. Meet it in battle to study it.,Not met yet. Meet it in battle to study it.,"Ещё не встречен. Встреть его в бою, чтобы изучить."
+HP %d,HP %d,HP %d
+Hit %d,Hit %d,Удар %d
+every %.1f s,every %.1f s,раз в %.1f с
+Speed %.1f m/s,Speed %.1f m/s,Скорость %.1f м/с
+flies,flies,летает
+Weak spot:,Weak spot:,Уязвимость:
+Fast and weak. Some run on all fours.,Fast and weak. Some run on all fours.,Быстрый и слабый. Некоторые бегают на четвереньках.
+The bulk of the horde. Some have no legs and crawl.,The bulk of the horde. Some have no legs and crawl.,Основная масса орды. У некоторых нет ног — они ползут.
+Huge. Stops a few metres from the wall and throws chunks of concrete.,Huge. Stops a few metres from the wall and throws chunks of concrete.,Огромный. Останавливается в нескольких метрах от стены и кидает куски бетона.
+"Riot armour. Very tough and slow, hits the gate hard.","Riot armour. Very tough and slow, hits the gate hard.","В бронежилете спецназа. Очень крепкий и медленный, бьёт ворота сильно."
+Flies over the field and drops bombs on the towers.,Flies over the field and drops bombs on the towers.,Летает над полем и сбрасывает бомбы на башни.
+Spits acid at the towers from a distance.,Spits acid at the towers from a distance.,Плюётся кислотой в башни издалека.
+Swollen with acid. Bursts when it dies.,Swollen with acid. Bursts when it dies.,"Раздут от кислоты. Лопается, когда умирает."
+Low HP — the machine gun mows them down.,Low HP — the machine gun mows them down.,Мало HP — пулемёт косит их пачками.
+Flamethrower and shotgun at the wall.,Flamethrower and shotgun at the wall.,Огнемёт и дробовик у стены.
+Stands still while throwing — an easy target for the cannon and the railgun.,Stands still while throwing — an easy target for the cannon and the railgun.,Пока кидает — стоит на месте: лёгкая цель для пушки и рельсотрона.
+Only the railgun and the cannon pierce the armour; small bullets barely scratch it.,Only the railgun and the cannon pierce the armour; small bullets barely scratch it.,Броню пробивают только рельсотрон и пушка; мелкие пули её почти не берут.
+Only the flak cannon and the machine gun can reach it.,Only the flak cannon and the machine gun can reach it.,Достать его могут только зенитка и пулемёт.
+Low HP — kill it before it gets into spitting range.,Low HP — kill it before it gets into spitting range.,"Мало HP — убей, пока он не подошёл на дальность плевка."
+Kill it far from the wall — the acid burst hurts everything nearby.,Kill it far from the wall — the acid burst hurts everything nearby.,Убивай подальше от стены — кислотный взрыв бьёт всех рядом.

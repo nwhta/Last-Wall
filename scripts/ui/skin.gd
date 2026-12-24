@@ -109,10 +109,19 @@ static func panel(big: bool = true, pad: Vector4 = Vector4(44, 40, 44, 40)) -> S
 #   3) иконка в гнезде (башенка с сердцем / кристалл).
 # Возвращаем {holder: что вставить в интерфейс, bar: сама полоска для value}.
 # ===============================================================
-static func framed_bar(fill: String, icon: String) -> Dictionary:
+# ИЗМЕНЕНО 25.12, 02:10 (Никита: «опыт и HP намного тоньше, иконки намного меньше»): k — масштаб полоски.
+#   k = 1 — как было (высота 64 px); k = 0.6 — тонкая (38 px). Всё (рамка, окошко, заливка, иконка) лежит
+#   внутри «content», который мы просто уменьшаем (Control.scale), а его ширину растягиваем на 1/k —
+#   так полоска остаётся во всю ширину, но становится тоньше. icon_k — иконка ещё мельче.
+static func framed_bar(fill: String, icon: String, k: float = 1.0, icon_k: float = 1.0) -> Dictionary:
 	var holder := Control.new()
-	holder.custom_minimum_size = Vector2(0, 64)
+	holder.custom_minimum_size = Vector2(0, 64 * k)
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var content := Control.new()
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.scale = Vector2(k, k)
+	holder.add_child(content)
+	holder.resized.connect(func(): content.size = holder.size / k)
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.value = 100.0
@@ -126,7 +135,7 @@ static func framed_bar(fill: String, icon: String) -> Dictionary:
 	back.bg_color = Color(0.05, 0.04, 0.03)
 	bar.add_theme_stylebox_override("background", back)
 	bar.add_theme_stylebox_override("fill", bar_fill(fill))
-	holder.add_child(bar)
+	content.add_child(bar)
 	var frame := NinePatchRect.new()
 	frame.texture = tex("bar_frame")
 	frame.region_rect = Rect2(0, 0, 512, 64)
@@ -134,15 +143,15 @@ static func framed_bar(fill: String, icon: String) -> Dictionary:
 	frame.patch_margin_right = 42
 	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.add_child(frame)
+	content.add_child(frame)
 	var ic := TextureRect.new()
 	ic.texture = tex(icon)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.position = Vector2(16, 5)
-	ic.size = Vector2(58, 54)
+	ic.size = Vector2(58, 54) * icon_k
+	ic.position = Vector2(16, 5) + (Vector2(58, 54) - ic.size) / 2.0   # меньше — но в центре гнезда
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.add_child(ic)
+	content.add_child(ic)
 	return {"holder": holder, "bar": bar}
 
 

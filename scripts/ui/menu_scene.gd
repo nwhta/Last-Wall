@@ -63,8 +63,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	_place_camera()
 	_door_hit_check()
-	if _sniper:
-		_sniper.rotation.y = PI + 0.3 + sin(_t * 0.25) * 0.5   # снайпер медленно ведёт бинокль по полю
+	_update_smoker(delta)
+	_update_sniper(delta)
 
 
 func _place_camera() -> void:
@@ -898,16 +898,103 @@ func _roof_mg_nest(at: Vector3) -> void:
 	barrel.rotation.x = 0.06
 	_box(Vector3(0.22, 0.2, 0.5), at + Vector3(0, 0.7, 0.05), gun)
 	_box(Vector3(0.18, 0.15, 0.12), at + Vector3(0.18, 0.72, 0.0), Maps._mat(Color(0.25, 0.3, 0.2)))   # лента
-	# ИЗМЕНЕНО 24.12, 08:20: пулемётчик — 3D-модель (сигарета Cig и огонёк Ember уже в модели),
-	#   дымок — частицы с анимированной картинкой от ChatGPT (fx_cig_smoke_sheet 4×4)
-	var man := _figure(at + Vector3(-0.4, 0, 0.7), 0.25, "machinegunner")
-	var ember: Node3D = man.get_node_or_null("Ember")
-	PeopleModels.smoke(man, ember.position if ember else Vector3(0.03, 1.6, -0.19))
+	# ИЗМЕНЕНО 25.12, 03:05 (Никита: «человек двигает руками, от него идёт дым от курева — чтобы всё живое»):
+	#   у модели пулемётчика правая рука — отдельный узел Arm_R с сигаретой. Каждые 5–8 с он затягивается:
+	#   поднимает руку ко рту → огонёк разгорается → опускает руку → выдыхает облачко дыма изо рта.
+	#   Тонкий дымок всё время идёт от самого огонька (частицы в мировых координатах — тянутся за рукой шлейфом).
+	var p: Dictionary = PeopleModels.make("machinegunner")
+	var man: Node3D = p.node
+	man.position = at + Vector3(-0.4, 0, 0.7)
+	man.rotation.y = 0.25
+	_world.add_child(man)
+	_smoker = p
+	if p.ember:
+		PeopleModels.smoke(p.ember, Vector3.ZERO)
+	if p.arm:
+		# угол подъёма руки: на сколько повернуть вокруг оси X (через плечо), чтобы огонёк оказался у рта.
+		#   Поворот вокруг X — это поворот точки (y, z) на угол θ: считаем углы «до» и «после» через atan2.
+		var arm: Node3D = p.arm
+		var v: Vector3 = p.ember.position if p.ember.get_parent() == arm else arm.to_local(p.ember.global_position)
+		var mouth := Vector3(0, 1.57, -0.16) - arm.position          # рот — перед лицом (вперёд = −Z)
+		# ИЗМЕНЕНО 03:20: только подъём вокруг X поднимал кисть сбоку от головы (как «привет»). Теперь поворот
+		#   «по кратчайшей дуге» (Quaternion(откуда, куда)): плечо разворачивается так, что огонёк смотрит прямо на рот.
+		_smoke_q = Quaternion(v.normalized(), mouth.normalized())
+	# облачко выдоха — отдельные частицы «одним залпом» у рта
+	var puff := PeopleModels.smoke(man, Vector3(0, 1.57, -0.22))
+	puff.one_shot = true
+	puff.explosiveness = 0.9
+	puff.amount = 10
+	puff.initial_velocity_min = 0.25
+	puff.initial_velocity_max = 0.5
+	puff.direction = Vector3(0, 0.4, -1)
+	puff.emitting = false
+	_exhale = puff
+
+
+var _smoker: Dictionary = {}
+var _smoke_raise := 0.0
+var _smoke_q := Quaternion.IDENTITY   # поворот руки «огонёк → ко рту»
+var _exhale: CPUParticles3D
+var _smoke_t := 2.0          # время до следующей затяжки
+var _smoke_phase := -1.0     # −1 — рука внизу, 0…1 — идёт затяжка
+
+# ИЗМЕНЕНО 25.12, 03:05: затяжка. Фаза 0…1: 0–0.2 рука вверх, 0.2–0.55 держит у рта (огонёк ярче),
+#   0.55–0.75 рука вниз, на 0.78 — выдох облачком. Плавность — smoothstep (медленно в начале и в конце).
+func _update_smoker(delta: float) -> void:
+	if _smoker.is_empty() or _smoker.arm == null:
+		return
+	var man: Node3D = _smoker.node
+	man.rotation.y = 0.25 + sin(_t * 0.4) * 0.12          # переминается, поглядывает по сторонам
+	if _smoke_phase < 0.0:
+		_smoke_t -= delta
+		if _smoke_t <= 0.0:
+			_smoke_phase = 0.0
+		return
+	_smoke_phase += delta / 4.0                            # одна затяжка — 4 с
+	var ph := _smoke_phase
+	var up := 0.0
+	if ph < 0.2:
+		up = smoothstep(0.0, 0.2, ph)
+	elif ph < 0.55:
+		up = 1.0
+	elif ph < 0.75:
+		up = 1.0 - smoothstep(0.55, 0.75, ph)
+	# slerp — плавный переход между «рука внизу» (нет поворота) и «у рта» (_smoke_q) на долю up
+	_smoker.arm.quaternion = Quaternion.IDENTITY.slerp(_smoke_q, up)
+	if _smoker.ember:
+		var mat := _smoker.ember.material_override as StandardMaterial3D
+		if mat:
+			mat.emission_energy_multiplier = 3.0 + (6.0 if ph > 0.2 and ph < 0.55 else 0.0)   # разгорается при затяжке
+	if ph >= 0.78 and _exhale and not _exhale.emitting and ph < 0.8:
+		_exhale.restart()
+		_exhale.emitting = true
+	if ph >= 1.0:
+		_smoke_phase = -1.0
+		_smoke_t = randf_range(5.0, 8.0)
 
 
 # Снайпер на краю крыши: стоит, винтовка с оптикой за спиной наискось, обеими руками держит бинокль у глаз,
 #   медленно поворачивается, осматривая поле (поворот — в _process через _sniper).
 var _sniper: Node3D
+var _sniper_goal := PI + 0.3
+var _sniper_wait := 2.0
+
+# ИЗМЕНЕНО 25.12, 03:10 (Никита: «снайпер двигается по сторонам, смотрит в бинокль в разные стороны горизонта,
+#   влево-вправо»): выбирает случайное направление (±55° от центра), плавно поворачивается туда (lerp_angle),
+#   замирает на 2–5 с («смотрит»), чуть наклоняется вперёд, пока смотрит, — и выбирает новое направление.
+func _update_sniper(delta: float) -> void:
+	if _sniper == null:
+		return
+	_sniper.rotation.y = lerp_angle(_sniper.rotation.y, _sniper_goal, minf(1.0, delta * 1.2))
+	var settled := absf(angle_difference(_sniper.rotation.y, _sniper_goal)) < 0.03
+	_sniper.rotation.x = lerpf(_sniper.rotation.x, 0.08 if settled else 0.0, minf(1.0, delta * 2.0))
+	if settled:
+		_sniper_wait -= delta
+		if _sniper_wait <= 0.0:
+			_sniper_goal = PI + 0.3 + randf_range(-0.95, 0.95)
+			_sniper_wait = randf_range(2.0, 5.0)
+
+
 func _roof_sniper(at: Vector3) -> void:
 	# ИЗМЕНЕНО 24.12, 08:20: снайпер — 3D-модель (капюшон-«леший», бинокль у глаз, винтовка за спиной — всё в модели)
 	var man := _figure(at, PI + 0.3, "sniper")

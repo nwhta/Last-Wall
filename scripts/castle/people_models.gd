@@ -35,7 +35,9 @@ static func make(kind: String) -> Dictionary:
 		if l:
 			legs.append(l)
 	var box: Node3D = node.get_node_or_null("Box")
-	var ember: MeshInstance3D = node.get_node_or_null("Ember")
+	# ИЗМЕНЕНО 25.12, 03:05: огонёк теперь в руке (Arm_R → Ember), ищем по всему дереву
+	var ember: MeshInstance3D = node.find_child("Ember", true, false) as MeshInstance3D
+	var arm: Node3D = node.get_node_or_null("Arm_R")
 	if ember:
 		# огонёк светится сам (эмиссия) — виден и ночью; материал общий для всех курильщиков
 		if _ember_mat == null:
@@ -52,15 +54,15 @@ static func make(kind: String) -> Dictionary:
 	#   стоила бы человеку ещё 3 отрисовки (тело + ноги в «карту теней»), пятно — 1 и есть даже на «Низкой».
 	#   Без него люди будто парят над землёй.
 	node.add_child(BlobShadow.make(Vector2(0.9, 0.9), 0.45))
-	return {"node": node, "legs": legs, "box": box, "ember": ember}
+	return {"node": node, "legs": legs, "box": box, "ember": ember, "arm": arm}
 
 
 # smoke(parent, pos) — тонкий дымок сигареты: частицы с анимированной картинкой 4×4 (fx_cig_smoke_sheet.png).
 #   Каждая частица за свою жизнь проигрывает 16 кадров — дым «вьётся», а не просто растёт кружок.
 static func smoke(parent: Node3D, pos: Vector3) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
-	p.amount = 8
-	p.lifetime = 2.6
+	p.amount = 12          # ИЗМЕНЕНО 25.12, 03:05 (Никита: «дым от курева должен быть виден»): гуще и крупнее
+	p.lifetime = 2.8
 	p.direction = Vector3.UP
 	p.spread = 12.0
 	p.initial_velocity_min = 0.12
@@ -71,11 +73,11 @@ static func smoke(parent: Node3D, pos: Vector3) -> CPUParticles3D:
 	grow.add_point(Vector2(1, 1.0))
 	p.scale_amount_curve = grow
 	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 0.7))
+	fade.set_color(0, Color(1, 1, 1, 0.9))
 	fade.set_color(1, Color(1, 1, 1, 0.0))
 	p.color_ramp = fade
 	var q := QuadMesh.new()
-	q.size = Vector2(0.35, 0.35)
+	q.size = Vector2(0.5, 0.5)
 	var m := StandardMaterial3D.new()
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

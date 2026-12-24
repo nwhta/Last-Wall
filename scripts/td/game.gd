@@ -806,6 +806,7 @@ func _spawn_enemy(kind: String = "") -> void:
 	if not _seen_kinds.has(kind):                  # ИЗМЕНЕНО 24.12, 02:15: первый раз за бой — карточка «Новый враг»
 		_seen_kinds[kind] = true
 		_announce_enemy(kind)  # ИЗМЕНЕНО: за убийство — опыт
+		Profile.mark_seen(kind)   # ИЗМЕНЕНО 25.12, 02:35: бестиарий в лаборатории
 
 
 # ===============================================================
@@ -1232,14 +1233,17 @@ func _build_ui() -> void:
 	wave_label.add_theme_constant_override("outline_size", 5)
 	wave_label.clip_text = true
 	wave_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	topbar.slot2.add_child(_clip_plate(wave_label))   # ИЗМЕНЕНО 24.12, 02:50: на своей табличке с клипсами
+	topbar.slot2.add_child(_clip_plate(wave_label, false))   # ИЗМЕНЕНО 25.12, 02:45 (Никита): и над волной жёлтых клипс нет   # ИЗМЕНЕНО 24.12, 02:50: на своей табличке с клипсами
 	var map_label := _make_label(tr(Maps.MAPS[map_id].name), 13)   # ИЗМЕНЕНО 02:55: 19 → 15, чтобы название влезало в табличку
 	map_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	map_label.add_theme_color_override("font_color", Color(0.85, 0.95, 0.9))
 	map_label.add_theme_constant_override("outline_size", 5)
 	map_label.clip_text = true
 	map_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	topbar.slot3.add_child(_clip_plate(map_label, false))   # ИЗМЕНЕНО 24.12, 22:10 (Никита): над «Мёртвым пригородом» жёлтых клипс нет
+	# ИЗМЕНЕНО 25.12, 02:45 (Никита: «убери "Мёртвый пригород" и то, на чём он написан»): табличку карты не ставим.
+	#   Подпись больше нигде не нужна — сразу удаляем, чтобы не висела в памяти.
+	map_label.free()
+	#topbar.slot3.add_child(_clip_plate(map_label, false))   # ИЗМЕНЕНО 24.12, 22:10 (Никита): над «Мёртвым пригородом» жёлтых клипс нет
 	# ИЗМЕНЕНО 24.12, 02:50: при высокой угрозе верхняя панель «побита»: царапины, кровь, дырки от пуль
 	var dmg = HudDamage.new()
 	_hud_damage = dmg
@@ -1274,19 +1278,42 @@ func _build_ui() -> void:
 
 	# --- ИЗМЕНЕНО: НИЗ — одна латунная панель: [значок уровня | полоска XP], ниже HP стены ---
 	# Текст — ВНУТРИ полосок (по центру), так компактнее и красивее.
+	# ИЗМЕНЕНО 25.12, 02:10 (Никита: «металлическую рамку с заклёпками тоже тоньше, а полоски — в выемку между заклёпками»).
+	#   Рамку-картинку (panel_big) нельзя просто сделать «тоньше» — её края рисуются в пикселях картинки.
+	#   Поэтому вся панель лежит в «держателе» (holder) и УМЕНЬШЕНА целиком (scale = PANEL_K): рамка, заклёпки,
+	#   полоски — всё тоньше в одной пропорции. Ширину панели ставим holder.width / PANEL_K — после уменьшения
+	#   она снова во всю ширину экрана. Высоту держателя подгоняем под уменьшенную панель (fit).
+	const PANEL_K := 0.72
+	var holder := Control.new()
+	ui.add_child(holder)
+	holder.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	holder.offset_left = 6
+	holder.offset_right = -6
+	holder.offset_bottom = -2
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var panel := PanelContainer.new()
-	ui.add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	panel.offset_left = 6     # ИЗМЕНЕНО 03:30: панель почти во всю ширину экрана (было 16)
-	panel.offset_right = -6
-	panel.offset_bottom = -2   # ИЗМЕНЕНО 24.12, 01:35 (Никита: «уровень прижать ниже на 20 px»): было −12 (−10 px)…
-	_bottom_panel = panel
-	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN  # растёт ВВЕРХ от нижнего края
-	panel.add_theme_stylebox_override("panel", UISkin.panel(true, Vector4(30, 10, 30, 20)))   # ИЗМЕНЕНО 25.12, 02:00 (Никита: «опыт ещё на 10–20 px ниже»): верхнее поле 22 → 10   # ИЗМЕНЕНО 24.12, 01:35: …и нижнее поле 30 → 20 (ещё −10 px). Итого полоски ниже на 20 px   # ИЗМЕНЕНО 03:30: поля по бокам 30 (было 48) → полоски шире
+	holder.add_child(panel)
+	panel.scale = Vector2(PANEL_K, PANEL_K)
+	_bottom_panel = holder
+	# ИЗМЕНЕНО 25.12, 02:25 (Никита: «верни заклёпки — по 2 по бокам сверху и снизу и железную рамку; рамку тоньше,
+	#   а полоски с иконками втисни внутрь, между заклёпками»). Почему пропадали нижние заклёпки: у картинки рамки
+	#   углы с заклёпками высотой по 86 px (сверху и снизу) — если панель ниже 172 px, Godot сжимает углы и нижние
+	#   заклёпки «съедаются». Теперь панель ровно 172 px высотой (поля сверху/снизу по 45 — полоски точно посередине,
+	#   между верхними и нижними заклёпками), по бокам 58 — между боковыми. А тоньше всё становится от уменьшения
+	#   всей панели (PANEL_K): рамка, заклёпки и полоски вместе.
+	panel.add_theme_stylebox_override("panel", UISkin.panel(true, Vector4(58, 45, 58, 45)))
+	panel.custom_minimum_size = Vector2(0, 172)
+	var fit := func():
+		var ph := panel.get_combined_minimum_size().y
+		panel.position = Vector2.ZERO
+		panel.size = Vector2(holder.size.x / PANEL_K, ph)
+		holder.offset_top = holder.offset_bottom - ph * PANEL_K
+	holder.resized.connect(fit)
+	fit.call_deferred()   # ИЗМЕНЕНО 25.12, 02:00 (Никита: «опыт ещё на 10–20 px ниже»): верхнее поле 22 → 10   # ИЗМЕНЕНО 24.12, 01:35: …и нижнее поле 30 → 20 (ещё −10 px). Итого полоски ниже на 20 px   # ИЗМЕНЕНО 03:30: поля по бокам 30 (было 48) → полоски шире
 	var rows := VBoxContainer.new()
 	# ИЗМЕНЕНО 25.12, 01:35 (Никита: «опыт чуть ниже, прижать к HP, и картинку тоже, но чтобы не налезали»):
 	#   промежуток между полосками 10 → 2 px — опыт со шприцем «прижался» к HP.
-	rows.add_theme_constant_override("separation", -14)   # ИЗМЕНЕНО 25.12, 02:00: −14 — опыт прижат к HP вплотную (картинки не налезают: между ними ~6 px)
+	rows.add_theme_constant_override("separation", 2)   # ИЗМЕНЕНО 25.12, 02:00: −14 — опыт прижат к HP вплотную (картинки не налезают: между ними ~6 px)
 	panel.add_child(rows)
 
 	var xp_row := HBoxContainer.new()
@@ -1304,23 +1331,23 @@ func _build_ui() -> void:
 	level_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	badge.add_child(level_badge)
 	# ИЗМЕНЕНО (23:10): полоска в нарисованной рамке, кристалл опыта — в круглом гнезде рамки
-	var xp_parts := UISkin.framed_bar("bar_fill_xp", "icons/icon_xp_vaccine")   # ИЗМЕНЕНО 23.12 00:50: опыт = шприц с вакциной
+	var xp_parts := UISkin.framed_bar("bar_fill_xp", "icons/icon_xp_vaccine", 0.62, 0.9)   # ИЗМЕНЕНО 25.12, 02:10: тоньше, иконка меньше   # ИЗМЕНЕНО 23.12 00:50: опыт = шприц с вакциной
 	xp_bar = xp_parts.bar
 	xp_parts.holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	xp_bar.value = 0.0
 	xp_row.add_child(xp_parts.holder)
-	xp_label = _bar_text(xp_bar, "XP", 18)   # ИЗМЕНЕНО 03:30: было 22 — «слишком большие буквы»   # ИЗМЕНЕНО (02:25): крупнее для телефона
+	xp_label = _bar_text(xp_bar, "XP", 30)   # ИЗМЕНЕНО 25.12, 02:10: полоска уменьшена в ~0.45 раза — шрифт 30 → на экране ≈ 13 px   # ИЗМЕНЕНО 03:30: было 22 — «слишком большие буквы»   # ИЗМЕНЕНО (02:25): крупнее для телефона
 
 	# ИЗМЕНЕНО (решение Никиты 23:48): у стены — иконка башенки и надпись «HP», а не «СТЕНА»;
 	# полоска зелёная (это жизнь), краснеет при малом HP (см. _on_gate_hp_changed)
 	var gate_row := HBoxContainer.new()
 	gate_row.add_theme_constant_override("separation", 10)
 	rows.add_child(gate_row)
-	var gate_parts := UISkin.framed_bar("bar_fill_hp", "icons/icon_wall_hp")   # ИЗМЕНЕНО (23:10): башенка с сердцем
+	var gate_parts := UISkin.framed_bar("bar_fill_hp", "icons/icon_wall_hp", 0.62, 0.9)   # ИЗМЕНЕНО 25.12, 02:10   # ИЗМЕНЕНО (23:10): башенка с сердцем
 	gate_bar = gate_parts.bar
 	gate_parts.holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gate_row.add_child(gate_parts.holder)
-	gate_label = _bar_text(gate_bar, "HP  %d / %d" % [1000, 1000], 18)   # ИЗМЕНЕНО 03:30: 22 → 18
+	gate_label = _bar_text(gate_bar, "HP  %d / %d" % [1000, 1000], 30)   # ИЗМЕНЕНО 03:30: 22 → 18
 
 	# --- Центр: сообщения ---
 	message_label = _make_label("", 46)
@@ -1431,8 +1458,19 @@ func _make_bar(color: Color) -> ProgressBar:
 # ИЗМЕНЕНО (новая функция): текст поверх полоски, по центру. Возвращает Label, чтобы менять текст.
 func _bar_text(bar: ProgressBar, text: String, size: int) -> Label:
 	var label := _make_label(text, size)
-	bar.add_child(label)
-	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# ИЗМЕНЕНО 25.12, 02:15: надпись кладём НЕ внутрь полоски, а рядом, ПОСЛЕ рамки — иначе рамка (она рисуется
+	#   поверх полоски) закрывала тонкую надпись. Растягиваем её на ту же область, что и полоска.
+	var host := bar.get_parent()
+	host.add_child(label)
+	label.anchor_left = bar.anchor_left
+	label.anchor_right = bar.anchor_right
+	label.anchor_top = bar.anchor_top
+	label.anchor_bottom = bar.anchor_bottom
+	label.offset_left = bar.offset_left
+	label.offset_right = bar.offset_right
+	label.offset_top = bar.offset_top - 8
+	label.offset_bottom = bar.offset_bottom + 8
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return label
