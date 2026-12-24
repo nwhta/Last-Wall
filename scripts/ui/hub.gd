@@ -557,6 +557,7 @@ func _build_build_panel() -> void:
 
 const Bestiary = preload("res://scripts/ui/bestiary.gd")   # ИЗМЕНЕНО 25.12, 02:50
 var _lab_tab := "research"
+const LabTabIcon = preload("res://scripts/ui/lab_tab_icon.gd")   # ИЗМЕНЕНО 24.12, 21:00: колба и книга
 
 func _on_plot_selected(id: String) -> void:
 	_build_id = id
@@ -584,14 +585,23 @@ func _on_plot_selected(id: String) -> void:
 		tabs.add_theme_constant_override("separation", 10)
 		tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 		col.add_child(tabs)
-		for t in [["research", tr("Research")], ["bestiary", tr("Bestiary")]]:
-			var tb := Button.new()
-			tb.text = t[1]
-			tb.custom_minimum_size = Vector2(220, 56)
-			tb.add_theme_font_size_override("font_size", 24)
-			_style_button(tb, Color(0.35, 0.28, 0.1) if _lab_tab == t[0] else Color(0.15, 0.14, 0.12))
-			tb.pressed.connect(func(): _lab_tab = t[0]; _on_plot_selected("lab"))
-			tabs.add_child(tb)
+		# ИЗМЕНЕНО 24.12, 21:00 (Никита): вместо кнопок — нарисованные колба и книга (lab_tab_icon.gd)
+		#   с анимацией при наведении. Под иконкой — короткая подпись, чтобы было понятно без наведения.
+		for t in ["research", "bestiary"]:
+			var box := VBoxContainer.new()
+			box.alignment = BoxContainer.ALIGNMENT_CENTER
+			var ic: Control = LabTabIcon.make("flask" if t == "research" else "book", _lab_tab == t, 110.0)
+			ic.pressed.connect(func(): _lab_tab = t; _on_plot_selected("lab"))
+			box.add_child(ic)
+			var cap := _label(tr("Research") if t == "research" else tr("Bestiary"), 18,
+				Color(0.55, 0.75, 1.0) if t == "research" else Color(1.0, 0.8, 0.45), false)
+			cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cap.modulate.a = 1.0 if _lab_tab == t else 0.55
+			box.add_child(cap)
+			tabs.add_child(box)
+		tabs.add_theme_constant_override("separation", 60)
+		# ширина ряда как у старых кнопок (2×220+10): иначе окно сжимается и текст ниже ломается в столбик
+		tabs.custom_minimum_size = Vector2(450, 0)
 		if _lab_tab == "bestiary":
 			var sc := ScrollContainer.new()
 			sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -645,7 +655,8 @@ func _on_plot_selected(id: String) -> void:
 	row.add_theme_constant_override("separation", 12)
 	col.add_child(row)
 	if level >= Profile.MAX_BUILDING_LEVEL:
-		row.add_child(_label(tr("Max level"), 26, Color(0.6, 0.95, 0.6)))
+		# ИЗМЕНЕНО 24.12, 21:10: без переноса строк — в HBox метка с переносом сжималась до 1 буквы в ширину
+		row.add_child(_label(tr("Max level"), 26, Color(0.6, 0.95, 0.6), false))
 	else:
 		var cost := Profile.upgrade_cost(id)
 		var cost_parts: Array = []
