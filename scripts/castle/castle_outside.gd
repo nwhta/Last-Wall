@@ -57,7 +57,8 @@ func _build_ground() -> void:
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2(1600, 1600)   # ИЗМЕНЕНО 24.12, 02:45: земля до горизонта (было 240 м) — края не видно при любом отдалении
 	plane.mesh = mesh
-	plane.material_override = Maps._tex("tex_op_overgrown", 7.0, Color(0.62, 0.62, 0.56))   # ИЗМЕНЕНО 24.12, 01:55: земля с пятнами травы (ChatGPT 62)   # ИЗМЕНЕНО 23.12, 23:20: холоднее, без песочного оттенка   # ИЗМЕНЕНО 23.12, 05:00 (Last Wall): сухая земля вместо луга
+	plane.material_override = Maps._tex("t3_ground_grass_dead", 6.0, Color(0.78, 0.78, 0.72))   # ИЗМЕНЕНО 25.12, 01:10: земля от ChatGPT (задание 3, пожухлая трава) + рельеф
+	#   # ИЗМЕНЕНО 24.12, 01:55: земля с пятнами травы (ChatGPT 62)   # ИЗМЕНЕНО 23.12, 23:20: холоднее, без песочного оттенка   # ИЗМЕНЕНО 23.12, 05:00 (Last Wall): сухая земля вместо луга
 	plane.position.y = -0.15
 	add_child(plane)
 
@@ -482,7 +483,7 @@ func _build_wasteland() -> void:
 	# ИЗМЕНЕНО 24.12, 22:45 (ChatGPT, задание 3): деревья и кусты-картинки вокруг базы вместо брусковых
 	#   «мёртвых деревьев» — ещё ~60 штук кольцом 40–120 м. Ближе к базе — сухие кусты и мёртвые деревья
 	#   (здесь воевали), дальше — живые дубы, берёзы, тополя, сосны (природа берёт своё).
-	for k in 70:
+	for k in 32:                                  # ИЗМЕНЕНО 25.12, 01:15 (Никита: «меньше деревьев»): 70 → 32
 		var ang2 := rng.randf() * TAU
 		var dist2 := rng.randf_range(40.0, 120.0)
 		var q := castle_center + Vector3(cos(ang2) * dist2, 0, sin(ang2) * dist2)
@@ -1017,11 +1018,14 @@ func _build_highway() -> void:
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(800.0, 9.0)
 		lane.mesh = pm
-		lane.position = Vector3(0, -0.09, z0 + side * 5.5)
-		lane.material_override = Maps._tex("tex_op_asphalt", 6.0, Color(0.5, 0.49, 0.47))
+		# ИЗМЕНЕНО 25.12, 01:45 (Никита: «хайвей мерцает, моргает»): асфальт был всего на 6 см выше земли (−0.09 над −0.15),
+		#   а камера в 110+ м — точности глубины не хватало, земля и асфальт «дрались» за пиксели (z-fighting).
+		#   Теперь асфальт на 15 см выше земли, разметка — ещё на 3 см выше асфальта. Плюс асфальт ChatGPT.
+		lane.position = Vector3(0, 0.0, z0 + side * 5.5)
+		lane.material_override = Maps._tex("t3_asphalt_old", 6.0, Color(0.6, 0.59, 0.57))
 		add_child(lane)
 		for k in 160:                                    # прерывистая разметка
-			_box(Vector3(3.0, 0.02, 0.15), Vector3(-400.0 + k * 5.0, -0.05, z0 + side * 5.5), Color(0.85, 0.83, 0.75), self)
+			_box(Vector3(3.0, 0.02, 0.15), Vector3(-400.0 + k * 5.0, 0.03, z0 + side * 5.5), Color(0.85, 0.83, 0.75), self)
 	for k in 200:
 		if rng.randf() < 0.85:
 			Maps._add_barrier(self, Vector3(-400.0 + k * 4.0, 0, z0), 0.0)
@@ -1035,14 +1039,54 @@ func _build_highway() -> void:
 			var p := Vector3(x + rng.randf_range(-1.5, 1.5), 0, z0 + side * rng.randf_range(3.0, 8.0))
 			var car := _wreck(p, side, rng)
 		x += rng.randf_range(5.5, 9.0)
-	for k in 3:
-		_spawn_wanderer(Rect2(-40.0 + k * 30.0, z0 - 8.0, 20.0, 16.0), k + 30)
+	# ИЗМЕНЕНО 25.12, 01:45 (Никита: «на хайвее нет разбитых машин, открытых багажников, рюкзаков, вещей; нарисовать
+	#   зомби, которые стоят или ходят»): зомби больше (3 → 8, в видимой части), а на асфальте — пятна ChatGPT:
+	#   разбросанный мусор, стекло, масло, кровавые следы (MultiMesh — по одной отрисовке на вид пятна).
+	for k in 8:
+		_spawn_wanderer(Rect2(-90.0 + k * 22.0, z0 - 7.0, 14.0, 14.0), k + 30)
+	var hrng := RandomNumberGenerator.new()
+	hrng.seed = 7711
+	for spec in [["decals/debris_paper", 18, 2.0, 3.5], ["decals/glass_shards", 14, 1.0, 1.8], ["decals/oil_stain", 10, 1.6, 2.8],
+			["decals/blood_drag", 5, 2.0, 3.0], ["decals/blood_pool", 4, 1.6, 2.4]]:
+		_scatter_decals(spec[0], spec[1], spec[2], spec[3], Rect2(-120.0, z0 - 9.5, 240.0, 19.0), hrng)
+
+
+# ИЗМЕНЕНО 25.12, 01:45: пятна на асфальте хайвея одним MultiMesh на каждую картинку (как в бою, maps.gd → _ground_detail)
+func _scatter_decals(file: String, count: int, smin: float, smax: float, area: Rect2, rng: RandomNumberGenerator) -> void:
+	var path := "res://assets/textures/%s.png" % file
+	if not ResourceLoader.exists(path):
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load(path)
+	var dim := 0.9 if file.contains("blood") else 0.7
+	mat.albedo_color = Color(dim, dim, dim, 0.9)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = plane
+	mm.instance_count = count
+	for i in count:
+		var sz := rng.randf_range(smin, smax)
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sz, 1, sz))
+		mm.set_instance_transform(i, Transform3D(b, Vector3(rng.randf_range(area.position.x, area.end.x), 0.06, rng.randf_range(area.position.y, area.end.y))))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
 
 
 func _wreck(p: Vector3, side: float, rng: RandomNumberGenerator) -> Node3D:
 	var root := Node3D.new()
 	root.position = p
 	root.rotation.y = (PI / 2.0 if side > 0 else -PI / 2.0) + rng.randf_range(-0.35, 0.35)
+	var crashed := rng.randf() < 0.22                      # ИЗМЕНЕНО 25.12, 01:45: разбитые — развёрнуты поперёк, капот смят
+	if crashed:
+		root.rotation.y += rng.randf_range(0.6, 1.2) * (1.0 if rng.randf() < 0.5 else -1.0)
+		root.rotation.z = rng.randf_range(-0.06, 0.06)
 	add_child(root)
 	var burned := rng.randf() < 0.18
 	var paint := Maps._mat(Color(0.1, 0.09, 0.08) if burned else Maps.CAR_COLORS[rng.randi() % Maps.CAR_COLORS.size()], 0.7)
@@ -1066,6 +1110,18 @@ func _wreck(p: Vector3, side: float, rng: RandomNumberGenerator) -> Node3D:
 		trunk.rotation.x = -1.0
 		for k in rng.randi_range(1, 3):                   # чемоданы, сумки
 			_box(Vector3(0.6, 0.3, 0.45), Vector3(rng.randf_range(-1.5, 1.5), 0.15, -3.0 - rng.randf() * 1.2), [Color(0.3, 0.2, 0.15), Color(0.2, 0.22, 0.3), Color(0.45, 0.3, 0.15)][rng.randi() % 3], root).rotation.y = rng.randf() * TAU   # 3 цвета — склеиваются в 3 меша
+	if crashed:
+		# смятый капот: передняя часть короче и задрана вверх, рядом обломки бампера
+		var hood := _box(Vector3(1.7, 0.12, 0.9), Vector3(0, 1.0, 1.95), Color.WHITE, root)
+		hood.material_override = paint
+		hood.rotation.x = 0.55
+		_box(Vector3(1.4, 0.15, 0.25), Vector3(rng.randf_range(-0.5, 0.5), 0.08, 2.9), Color(0.15, 0.15, 0.15), root).rotation.y = rng.randf_range(-0.6, 0.6)
+	# ИЗМЕНЕНО 25.12, 01:45: рюкзаки и сумки у машин (мародёры бросили) — маленькие коробки разных цветов
+	if rng.randf() < 0.4:
+		for k in rng.randi_range(1, 2):
+			var bag := _box(Vector3(0.35, 0.45, 0.22), Vector3(rng.randf_range(-1.6, 1.6), 0.22, rng.randf_range(-2.5, 2.5)),
+				[Color(0.25, 0.3, 0.2), Color(0.12, 0.15, 0.3), Color(0.45, 0.12, 0.1)][rng.randi() % 3], root)
+			bag.rotation = Vector3(rng.randf_range(-0.4, 0.4), rng.randf() * TAU, rng.randf_range(-1.4, 1.4) if rng.randf() < 0.5 else 0.0)
 	if rng.randf() < 0.05:
 		root.rotation.z = PI
 		root.position.y = 1.7

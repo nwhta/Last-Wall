@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c6ktbsxaxbg4c"
-path="res://.godot/imported/concrete_pole_n.png-d7fe38e19382c793e7fd90769fccf4de.ctex"
+path.s3tc="res://.godot/imported/concrete_pole_n.png-d7fe38e19382c793e7fd90769fccf4de.s3tc.ctex"
+path.etc2="res://.godot/imported/concrete_pole_n.png-d7fe38e19382c793e7fd90769fccf4de.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/props/concrete_pole_n.png"
-dest_files=["res://.godot/imported/concrete_pole_n.png-d7fe38e19382c793e7fd90769fccf4de.ctex"]
+dest_files=["res://.godot/imported/concrete_pole_n.png-d7fe38e19382c793e7fd90769fccf4de.s3tc.ctex", "res://.godot/imported/concrete_pole_n.png-d7fe38e19382c793e7fd90769fccf4de.etc2.ctex"]
 
 [params]
 

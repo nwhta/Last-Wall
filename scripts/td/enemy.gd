@@ -68,17 +68,19 @@ const TYPES := {
 	#   Итог по скорости: ползун ≈0.47 < плетётся ≈0.55 < идёт ≈0.91 < бежит ≈1.95 м/с.
 	# ИЗМЕНЕНО 24.12, 20:20: бегун ещё быстрее — 3.0 → 3.9 м/с (с общим множителем ≈ 2.6 м/с на поле, было 1.6)
 	"goblin":  {"hp": 1.0, "speed": 3.9, "damage": 5.0, "attack": 1.0, "xp": 1.0, "knock": 1.0, "bar": false, "height": 2.0, "flying": false, "scale": 1.2},
-	"cyclops": {"hp": 6.0, "speed": 0.85, "damage": 20.0, "attack": 2.6, "xp": 4.0, "knock": 0.3, "bar": true, "height": 3.2, "flying": false, "scale": 1.3},
-	"golem":   {"hp": 18.0, "speed": 0.65, "damage": 35.0, "attack": 2.2, "xp": 10.0, "knock": 0.0, "bar": true, "height": 3.1, "flying": false, "scale": 1.6},
+	# ИЗМЕНЕНО 25.12, 00:30 (Никита: «зомби, которые переваливаются, идут очень медленно — в 2 раза быстрее»):
+	#   громила (cyclops), бронированный (golem), плевун (catapult), раздутый (trebuchet) — скорость ×2.
+	"cyclops": {"hp": 6.0, "speed": 1.7, "damage": 20.0, "attack": 2.6, "xp": 4.0, "knock": 0.3, "bar": true, "height": 3.2, "flying": false, "scale": 1.3},
+	"golem":   {"hp": 18.0, "speed": 1.3, "damage": 35.0, "attack": 2.2, "xp": 10.0, "knock": 0.0, "bar": true, "height": 3.1, "flying": false, "scale": 1.6},
 	"harpy":   {"hp": 0.6, "speed": 3.2, "damage": 4.0, "attack": 2.0, "xp": 1.0, "knock": 0.0, "bar": false, "height": 0.8, "flying": true, "scale": 1.5},
 	# ИЗМЕНЕНО (решение Никиты 23:40): ОРК — крепче гоблина (×3 HP), медленнее, бьёт топором сильнее
 	"orc":     {"hp": 3.0, "speed": 1.4, "damage": 12.0, "attack": 1.3, "xp": 2.5, "knock": 0.6, "bar": true, "height": 2.5, "flying": false, "scale": 1.45},
 	# ИЗМЕНЕНО (23:40): КАТАПУЛЬТА — гоблины подкатывают её на дистанцию, ставят и стреляют валунами
 	# по стене/башням. damage — урон валуна, attack — секунд между выстрелами. У стены не стоит.
-	"catapult": {"hp": 2.5, "speed": 1.0, "damage": 30.0, "attack": 6.0, "xp": 4.0, "knock": 0.0, "bar": true, "height": 2.5, "flying": false, "scale": 1.4},  # ИЗМЕНЕНО 22.12, 04:05 (Никита: «слишком много HP»): hp 5.0 → 2.5
+	"catapult": {"hp": 2.5, "speed": 2.0, "damage": 30.0, "attack": 6.0, "xp": 4.0, "knock": 0.0, "bar": true, "height": 2.5, "flying": false, "scale": 1.4},  # ИЗМЕНЕНО 22.12, 04:05 (Никита: «слишком много HP»): hp 5.0 → 2.5
 	# ИЗМЕНЕНО (решение Никиты 23:46): ТРЕБУШЕТ — встаёт сразу у края леса, ДОЛГО собирается
 	# (TREBUCHET_SETUP сек — успей разбить!), потом кидает огромный камень на 300 урона.
-	"trebuchet": {"hp": 10.0, "speed": 0.7, "damage": 100.0, "attack": 15.0, "xp": 8.0, "knock": 0.0, "bar": true, "height": 3.0, "flying": false, "scale": 1.4},  # ИЗМЕНЕНО 22.12, 06:05 (Никита): урон 300 → 100
+	"trebuchet": {"hp": 10.0, "speed": 1.4, "damage": 100.0, "attack": 15.0, "xp": 8.0, "knock": 0.0, "bar": true, "height": 3.0, "flying": false, "scale": 1.4},  # ИЗМЕНЕНО 22.12, 06:05 (Никита): урон 300 → 100
 }
 
 # ИЗМЕНЕНО (решение Никиты 23:46): катапульта стреляет с 30% поля (40 м × 0.3 = 12 м от стены)
@@ -405,13 +407,17 @@ func _physics_process(delta: float) -> void:
 			if bside != 0.0:
 				side += bside
 				move *= 0.55                 # обходя, вперёд идёт медленнее
-			position.x = clampf(position.x + side, -FIELD_HALF_X, FIELD_HALF_X)
+			position.x = _clamp_x(position.x + side)
 			if target_x != null:
 				target_x = clampf(target_x + side, -FIELD_HALF_X, FIELD_HALF_X)   # обошёл — новая «своя» линия
 		position.z += move
 		progress += move
 		if not flying:
 			_blockers_push()                 # ИЗМЕНЕНО 24.12, 20:00: оказался внутри — вытолкнуть наружу
+			# ИЗМЕНЕНО 25.12, 00:45: дорога поднята на 9 см (maps.gd, ROAD_Y) — на асфальте зомби стоит выше,
+			#   иначе ноги «тонули» бы в дороге. Плавно (lerp), чтобы шаг на бордюр не был рывком.
+			var on_road := absf(position.x) < 3.7 and position.z > -34.0 and position.z < 2.0
+			position.y = lerpf(position.y, 0.09 if on_road else 0.0, minf(1.0, delta * 12.0))
 		if target_x != null:
 			position.x = move_toward(position.x, target_x, move * 0.6)   # расходимся от пещеры
 		if not flying:
@@ -456,7 +462,7 @@ func _physics_process(delta: float) -> void:
 # Возвращает Vector2: x — множитель скорости вперёд (0.15…1), y — сдвиг вбок за этот кадр (м).
 # ===============================================================
 const BODY_R := {"goblin": 0.45, "orc": 0.6, "cyclops": 1.1, "golem": 1.2, "catapult": 0.6, "trebuchet": 0.95}   # ИЗМЕНЕНО 23.12, 01:50 (Last Wall): теперь это пешие зомби, а не машины
-const FIELD_HALF_X := 9.0
+const FIELD_HALF_X := 11.5   # ИЗМЕНЕНО 25.12, 00:20: стена шире полосы дороги — зомби подходят к ней по всей ширине (было 9)
 const LOOK_AHEAD := 2.2       # м: насколько заранее замечаем того, кто впереди (подобрано тестом: 1.2 — вставали в очередь)
 
 func _avoid(move: float) -> Vector2:
@@ -487,6 +493,15 @@ func _avoid(move: float) -> Vector2:
 				close = maxf(close, 0.8)               # стоящего или медленного (голем) обходим решительно, не ждём
 			side += dir * close * speed * get_physics_process_delta_time() * 2.2
 	return Vector2(slow, side)
+
+
+# ИЗМЕНЕНО 25.12, 00:20 (Никита: «зомби могут идти прямо к стене, даже если не на дороге — неважно, где идут»):
+#   теперь зомби появляются и сбоку, за краем поля (до |x| = 15). Раньше любой шаг «за край» мгновенно
+#   возвращал его на границу (рывок). Теперь граница — НЕ ближе к центру, чем он сам стоит сейчас:
+#   идущий издалека не дёргается, а плавно сходится к стене (target_x — его точка у стены), и дальше наружу не уходит.
+func _clamp_x(v: float) -> float:
+	var lim := maxf(FIELD_HALF_X, absf(position.x))
+	return clampf(v, -lim, lim)
 
 
 # ИЗМЕНЕНО 24.12, 20:00 (Никита: «зомби проходят объекты — нельзя, нужна физика»). См. blockers.gd.
@@ -520,7 +535,7 @@ func _blockers_push() -> void:
 	var r: float = BODY_R.get(kind, 0.6) * scale.x * 0.8
 	var sh := Blockers.push_out(Vector2(position.x, position.z), r)
 	if sh != Vector2.ZERO:
-		position.x = clampf(position.x + sh.x, -FIELD_HALF_X, FIELD_HALF_X)
+		position.x += sh.x            # ИЗМЕНЕНО 25.12, 00:30: выталкивание не ограничиваем краем (у края поля зомби «залипал» между машиной и границей)
 		position.z += sh.y
 
 
@@ -971,6 +986,11 @@ func _die() -> void:
 		# ИЗМЕНЕНО 23.12, 18:30 (Mixamo): смерть — записанное падение актёра (death или dying, случайно)
 		if kind == "trebuchet":
 			_acid_pop()
+		# ИЗМЕНЕНО 25.12, 00:55 (Никита: «ползающие умирают — встают и падают; так не надо: они просто роняют
+		#   голову и руки и умирают»): у ползуна своя смерть — без записанного падения (там актёр стоит).
+		if _walk_anim.begins_with("crawl"):
+			_crawl_death()
+			return
 		_skinned_death(kind in ["cyclops", "golem", "trebuchet"])
 		return
 	match kind:
@@ -1110,6 +1130,36 @@ func _skinned_death(heavy: bool) -> void:
 	t.tween_interval(CORPSE_TIME)
 	t.tween_property(_model, "position:y", -2.5 if heavy else -1.5, 1.5).set_ease(Tween.EASE_IN)
 	t.tween_callback(queue_free)
+
+
+# ИЗМЕНЕНО 25.12, 00:55: СМЕРТЬ ПОЛЗУНА — он и так лежит, поэтому просто «обмякает»:
+#   1) анимация ползания замирает на текущем кадре (_anim.pause) — тело остаётся в позе на земле;
+#   2) за 0.5 с голова падает лицом вниз, руки опускаются и разъезжаются в стороны (повороты костей
+#      скелета ДОБАВЛЯЮТСЯ к замершей позе — умножение кватернионов: поза × поворот);
+#   3) тело чуть оседает к земле. Потом, как у всех, — полежал и ушёл под землю.
+const CRAWL_DROP := {"mixamorig_Head": Vector3(0.7, 0, 0), "mixamorig_Neck": Vector3(0.35, 0, 0),
+	"mixamorig_LeftArm": Vector3(0, 0, 0.6), "mixamorig_RightArm": Vector3(0, 0, -0.6),
+	"mixamorig_LeftForeArm": Vector3(0, 0, 0.4), "mixamorig_RightForeArm": Vector3(0, 0, -0.4)}
+
+func _crawl_death() -> void:
+	Effects.play_sound("enemy_death")
+	_anim.pause()
+	var start := {}                                   # кость → поворот в замершей позе
+	if _skel:
+		for b in CRAWL_DROP:
+			var i := _skel.find_bone(b)
+			if i >= 0:
+				start[i] = [_skel.get_bone_pose_rotation(i), CRAWL_DROP[b]]
+	var t := create_tween()
+	t.set_parallel(true)
+	t.tween_method(func(k: float):
+		for i in start:
+			var e: Vector3 = start[i][1] * k
+			_skel.set_bone_pose_rotation(i, start[i][0] * Quaternion.from_euler(e)), 0.0, 1.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(_model, "position:y", _model.position.y - 0.08, 0.5)
+	t.chain().tween_interval(CORPSE_TIME)
+	t.chain().tween_property(_model, "position:y", -1.5, 1.5).set_ease(Tween.EASE_IN)
+	t.chain().tween_callback(queue_free)
 
 
 # Поза умирающего (плавный переход t: 0 → 1 из текущей позы):

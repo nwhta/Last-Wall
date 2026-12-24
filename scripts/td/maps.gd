@@ -459,7 +459,7 @@ static func _build_suburb(game: Node3D, map: Dictionary, rng: RandomNumberGenera
 	_add_prop(game, "pr_street_lamp", Vector3(5.6, 0, -2.0), 0.0, Vector2(0.5, 0.5))
 	# пятна крови на асфальте
 	for k in 6:
-		_ground_decal(game, "decal_blood_dark", Vector3(rng.randf_range(-3, 3), 0.05, rng.randf_range(-28, -4)), rng.randf_range(1.2, 2.2), rng)
+		_ground_decal(game, "decal_blood_dark", Vector3(rng.randf_range(-3, 3), 0.05 + ROAD_Y, rng.randf_range(-28, -4)), rng.randf_range(1.2, 2.2), rng)
 	# дома на дальнем краю, в 2 ряда
 	for row in 2:
 		var x := -17.0 + rng.randf_range(0, 1.0)
@@ -481,7 +481,7 @@ const TreeSprites = preload("res://scripts/td/tree_sprites.gd")
 static func _suburb_trees(game: Node3D, rng: RandomNumberGenerator) -> void:
 	var items: Array = []
 	var tries := 0
-	while items.size() < 46 and tries < 400:
+	while items.size() < 22 and tries < 400:   # ИЗМЕНЕНО 25.12, 01:15 (Никита: «меньше деревьев»): 46 → 22
 		tries += 1
 		var side := -1.0 if rng.randf() < 0.5 else 1.0
 		var p := Vector3(side * rng.randf_range(11.0, 30.0), 0, rng.randf_range(-55.0, 6.0))
@@ -491,8 +491,10 @@ static func _suburb_trees(game: Node3D, rng: RandomNumberGenerator) -> void:
 		var pool: Array = ["bush_dry", "bush_green", "tree_dead_oak", "tree_burnt", "tree_half_dead"] if near \
 			else ["tree_oak_green", "tree_birch", "tree_poplar", "tree_pine", "tree_dead_pine", "tree_half_dead", "bush_green"]
 		items.append([p, pool[rng.randi() % pool.size()]])
+		if not String(items[-1][1]).begins_with("bush"):
+			Blockers.add_rect(p, Vector2(0.6, 0.6), 0.0)   # ИЗМЕНЕНО 25.12: ствол — препятствие
 	# пара кустов прямо у обочины поля — живее (низкие, зомби не закрывают)
-	for k in 8:
+	for k in 4:                                   # ИЗМЕНЕНО 25.12: 8 → 4
 		var side2 := -1.0 if k % 2 == 0 else 1.0
 		var q := Vector3(side2 * rng.randf_range(9.6, 11.0), 0, rng.randf_range(-28.0, -4.0))
 		if Blockers.push_out(Vector2(q.x, q.z), 1.0) == Vector2.ZERO:
@@ -554,14 +556,16 @@ static func _ground_detail(game: Node3D, rng: RandomNumberGenerator) -> void:
 		mm.instance_count = d[1]
 		for i in d[1]:
 			var x: float
+			var lift := 0.0
 			if d[4] == "road":
 				x = rng.randf_range(-3.0, 3.0)
+				lift = ROAD_Y             # ИЗМЕНЕНО 25.12, 00:45: пятна на дороге — поверх поднятого асфальта
 			else:
 				x = (-1.0 if rng.randf() < 0.5 else 1.0) * rng.randf_range(4.5, 16.0)
 			var z := rng.randf_range(-32.0, -2.0)
 			var sz := rng.randf_range(d[2], d[3])
 			var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sz, 1.0, sz * rng.randf_range(0.8, 1.2)))
-			mm.set_instance_transform(i, Transform3D(basis, Vector3(x, d[6], z)))
+			mm.set_instance_transform(i, Transform3D(basis, Vector3(x, d[6] + lift, z)))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.material_override = mat
@@ -594,9 +598,16 @@ static func _box(game: Node3D, size: Vector3, pos: Vector3, mat: Material, rot_y
 	return node
 
 
+const ROAD_Y := 0.09          # ИЗМЕНЕНО 25.12, 00:45: высота поднятого асфальта (enemy.gd поднимает на неё зомби)
 # Дорога: длинная полоса асфальта от дальнего края к воротам (ворота в центре стены, x = 0)
 static func _road(game: Node3D, width: float, tint: Color) -> void:
-	_box(game, Vector3(width, 0.04, 36.0), Vector3(0, 0.02, -16.0), _tex("t3_asphalt_old", 6.0, tint))   # ИЗМЕНЕНО 24.12, 22:55: старый асфальт от ChatGPT
+	# ИЗМЕНЕНО 25.12, 00:45 (Никита: «дорожка в бою — это асфальт, ещё один слой, она должна быть немного
+	#   поднята над землёй»): полотно толщиной 9 см (было 4) + бетонный бордюр по краям (13 см, шире 25 см).
+	#   Боковые грани дороги и бордюра освещаются иначе, чем верх, — видна «ступенька», дорога лежит НА земле.
+	_box(game, Vector3(width, ROAD_Y, 36.0), Vector3(0, ROAD_Y / 2.0, -16.0), _tex("t3_asphalt_old", 6.0, tint))
+	var curb := _tex("tex_concrete", 2.0, Color(0.62, 0.61, 0.58))
+	for side in [-1.0, 1.0]:
+		_box(game, Vector3(0.25, 0.13, 36.0), Vector3(side * (width / 2.0 + 0.1), 0.065, -16.0), curb)
 
 
 # Брошенная машина: кузов + кабина + 4 колеса. Ржавые цвета, иногда без колёс (лежит на днище),

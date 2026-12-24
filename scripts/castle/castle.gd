@@ -2199,7 +2199,7 @@ func _build_hill() -> void:
 	st.generate_normals()
 	var slope := MeshInstance3D.new()
 	slope.mesh = st.commit()
-	slope.material_override = Maps._tex("tex_ground_dry", 5.0, Color(0.6, 0.58, 0.54))   # ИЗМЕНЕНО 23.12, 05:20: откос — сухая земля, не трава
+	slope.material_override = Maps._tex("t3_ground_dry_dirt", 5.0, Color(0.72, 0.7, 0.66))   # ИЗМЕНЕНО 25.12, 01:10: земля ChatGPT   # ИЗМЕНЕНО 23.12, 05:20: откос — сухая земля, не трава
 	add_child(slope)
 	# Въезд к воротам: наклонная полоса грязной дороги от ворот вниз
 	var gate_z := _front_z(0.0)

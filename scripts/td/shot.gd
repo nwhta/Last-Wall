@@ -182,9 +182,9 @@ func _hit() -> void:
 	var hit_pos := global_position
 	# ИЗМЕНЕНО: ЗЕНИТНЫЙ РАЗРЫВ — чёрное облако с вспышкой; урон всем ЛЕТАЮЩИМ рядом
 	if flak_radius > 0.0:
-		Effects.play_sound("hit")
-		Effects.muzzle_flash(world, hit_pos, flak_radius * 0.35, Color(1.0, 0.6, 0.2))
-		Effects.puff(world, hit_pos, Vector3.UP, Color(0.2, 0.18, 0.17), 8, flak_radius * 0.3, 1.2)
+		# ИЗМЕНЕНО 25.12, 00:35: зенитка теперь строчит — у пули маленький разрыв (3 клуба дыма вместо 8), без звука на каждую
+		Effects.muzzle_flash(world, hit_pos, flak_radius * 0.3, Color(1.0, 0.6, 0.2))
+		Effects.puff(world, hit_pos, Vector3.UP, Color(0.2, 0.18, 0.17), 3 if tracer else 8, flak_radius * 0.3, 0.8)
 		for enemy in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("enemies_leaving"):
 			if enemy.get("flying") and hit_pos.distance_to(enemy.global_position + Vector3(0, 0.4, 0)) <= flak_radius:
 				enemy.call("take_damage", damage, source)

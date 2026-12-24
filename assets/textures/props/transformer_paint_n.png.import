@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b7jv0kx4o13uh"
-path="res://.godot/imported/transformer_paint_n.png-c5ed7ae1facd5dc6bd02a045c02247a9.ctex"
+path.s3tc="res://.godot/imported/transformer_paint_n.png-c5ed7ae1facd5dc6bd02a045c02247a9.s3tc.ctex"
+path.etc2="res://.godot/imported/transformer_paint_n.png-c5ed7ae1facd5dc6bd02a045c02247a9.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/props/transformer_paint_n.png"
-dest_files=["res://.godot/imported/transformer_paint_n.png-c5ed7ae1facd5dc6bd02a045c02247a9.ctex"]
+dest_files=["res://.godot/imported/transformer_paint_n.png-c5ed7ae1facd5dc6bd02a045c02247a9.s3tc.ctex", "res://.godot/imported/transformer_paint_n.png-c5ed7ae1facd5dc6bd02a045c02247a9.etc2.ctex"]
 
 [params]
 

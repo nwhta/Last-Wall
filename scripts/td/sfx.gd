@@ -28,7 +28,7 @@ const SOUNDS := {
 	"build":       [preload("res://assets/sounds/build.wav"), -2.0, 0.5],     # ИЗМЕНЕНО: створки + тяжёлый выезд башни (3.4 с)
 	"big_hit":     [preload("res://assets/sounds/big_hit.wav"), -3.0, 0.15],  # ИЗМЕНЕНО: дубина циклопа / кулаки голема
 	"crumble":     [preload("res://assets/sounds/crumble.wav"), -1.0, 0.5],   # ИЗМЕНЕНО: голем рассыпается
-	"flak":        [preload("res://assets/sounds/flak.wav"), -6.0, 0.1],      # ИЗМЕНЕНО: зенитка
+	"flak":        [preload("res://assets/sounds/flak.wav"), -10.0, 0.18],   # ИЗМЕНЕНО 25.12: строчит — тише и не чаще ~5 раз/с      # ИЗМЕНЕНО: зенитка
 	"gauss":       [preload("res://assets/sounds/gauss.wav"), -2.0, 0.5],     # ИЗМЕНЕНО: гаусс: заряд + «крак» + пар
 	"hiss":        [preload("res://assets/sounds/hiss.wav"), -14.0, 0.4],     # ИЗМЕНЕНО: шипение остывающих стволов
 	"whistle":     [preload("res://assets/sounds/whistle.wav"), -10.0, 0.2],  # ИЗМЕНЕНО: свист падающего ядра гарпии

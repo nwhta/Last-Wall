@@ -128,7 +128,7 @@ func _build_ground() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(200, 200)
 	g.mesh = pm
-	g.material_override = Maps._tex("tex_op_mud", 5.0, Color(0.55, 0.5, 0.45)) if ResourceLoader.exists("res://assets/textures/tex_op_mud.png") else Maps._tex("tex_op_overgrown", 5.0, Color(0.5, 0.48, 0.42))
+	g.material_override = Maps._tex("t3_ground_dry_dirt", 5.0, Color(0.62, 0.58, 0.54))   # ИЗМЕНЕНО 25.12, 01:10: земля ChatGPT (задание 3)
 	_world.add_child(g)
 	# лужи крови на земле
 	for k in 9:

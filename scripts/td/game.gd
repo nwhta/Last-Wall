@@ -249,12 +249,16 @@ func _ready() -> void:
 	MAP_WAVES = Profile.waves_for_threat()
 	_threat_k = Profile.threat / 100.0
 	_horde = Profile.is_horde()
+	# ИЗМЕНЕНО 25.12, 01:40 (Никита: «не надо писать белым крупно, какая карта — это всё есть выше»):
+	#   надпись «Мёртвый пригород / Продержись N волн» в центре убрана. Осталась только «ОРДА!» — это важное
+	#   предупреждение. И сразу обновляем табличку волны: её создают раньше, чем узнаётся число волн
+	#   (было «ВОЛНА 1 / 10», а волн на самом деле 8).
+	if wave_label:
+		wave_label.text = tr("WAVE %d / %d") % [maxi(wave, 1), MAP_WAVES]
 	if _horde:
-		_show_message(tr("HORDE!") + "\n" + tr("Hold %d waves!") % MAP_WAVES, 3.5)
+		_show_message(tr("HORDE!"), 3.0)
 		Effects.play_sound("war_horn")
 		get_tree().create_timer(0.9).timeout.connect(func(): Effects.play_sound("war_horn"))
-	else:
-		_show_message(tr(Maps.MAPS[map_id].name) + "\n" + tr("Hold %d waves!") % MAP_WAVES, 3.0)
 
 
 # ===============================================================
@@ -753,13 +757,28 @@ func _spawn_enemy(kind: String = "") -> void:
 	# ИЗМЕНЕНО 24.12, 20:00 (Никита: «дома тоже должны иметь физику — откуда они выходят»): зомби появлялись
 	#   ВНУТРИ домов первого ряда (SPAWN_Z = −36 как раз в их глубине) и шли сквозь стену. Теперь 70 % выходят
 	#   из ДВЕРЕЙ домов (точки перед дверью, их запоминает maps.gd), остальные — из проезда по дороге между домами.
-	var door = Maps.Blockers.random_door()
-	if door != null and randf() < 0.7:
+	# ИЗМЕНЕНО 25.12, 00:20 (Никита: «зомби идут к стене откуда угодно, не только по дороге»):
+	#   45 % — из дверей ВСЕХ домов первого ряда (и боковых тоже, |x| до 15), 20 % — из проезда по дороге,
+	#   35 % — «откуда угодно»: случайная точка поперёк всей карты (|x| до 15) на дальнем краю, не внутри дома/машины.
+	#   Кто вышел сбоку, идёт к стене наискосок: target_x — его точка у стены (в пределах её ширины).
+	var door = Maps.Blockers.random_door(15.0)
+	var roll := randf()
+	if door != null and roll < 0.45:
 		x = door.x + randf_range(-0.4, 0.4)
 		enemy.position = Vector3(x, 0, door.y)
-	elif door != null:
+	elif door != null and roll < 0.65:
 		x = randf_range(-3.0, 3.0)             # проезд для дороги в первом ряду домов
 		enemy.position = Vector3(x, 0, SPAWN_Z)
+	elif door != null:
+		for t in 8:
+			x = randf_range(-15.0, 15.0)
+			var z := randf_range(-31.0, -26.0)
+			if Maps.Blockers.push_out(Vector2(x, z), 0.8) == Vector2.ZERO:
+				enemy.position = Vector3(x, 0, z)
+				break
+	if absf(x) > 11.0 and map_id != "caves":
+		enemy.target_x = clampf(x, -11.0, 11.0) * randf_range(0.6, 1.0)
+		x = enemy.target_x
 	var map: Dictionary = Maps.MAPS[map_id]
 	if map.spawn == "cave":
 		# ИЗМЕНЕНО: выходят из ПЕЩЕРЫ в центре (x ±1.5) и по дороге расходятся к своему x
@@ -870,6 +889,7 @@ func _alive_towers() -> Array:
 # Новый выбор: ставим игру на паузу и тянем 3 карты
 func _open_cards() -> void:
 	get_tree().paused = true
+	_cam_reset_now()   # ИЗМЕНЕНО 25.12, 00:40 (Никита): при выборе навыков камера сама возвращается в обычный вид
 	current_offer = Cards.draw_offer(_alive_towers(), castle_taken, _gun_slots(), 3, level <= EARLY_BUILD_LEVELS)
 	if current_offer.is_empty():
 		_finish_card()  # карт нет (всё прокачано) — просто продолжаем
@@ -1262,9 +1282,11 @@ func _build_ui() -> void:
 	panel.offset_bottom = -2   # ИЗМЕНЕНО 24.12, 01:35 (Никита: «уровень прижать ниже на 20 px»): было −12 (−10 px)…
 	_bottom_panel = panel
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN  # растёт ВВЕРХ от нижнего края
-	panel.add_theme_stylebox_override("panel", UISkin.panel(true, Vector4(30, 30, 30, 20)))   # ИЗМЕНЕНО 24.12, 01:35: …и нижнее поле 30 → 20 (ещё −10 px). Итого полоски ниже на 20 px   # ИЗМЕНЕНО 03:30: поля по бокам 30 (было 48) → полоски шире
+	panel.add_theme_stylebox_override("panel", UISkin.panel(true, Vector4(30, 10, 30, 20)))   # ИЗМЕНЕНО 25.12, 02:00 (Никита: «опыт ещё на 10–20 px ниже»): верхнее поле 22 → 10   # ИЗМЕНЕНО 24.12, 01:35: …и нижнее поле 30 → 20 (ещё −10 px). Итого полоски ниже на 20 px   # ИЗМЕНЕНО 03:30: поля по бокам 30 (было 48) → полоски шире
 	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 10)
+	# ИЗМЕНЕНО 25.12, 01:35 (Никита: «опыт чуть ниже, прижать к HP, и картинку тоже, но чтобы не налезали»):
+	#   промежуток между полосками 10 → 2 px — опыт со шприцем «прижался» к HP.
+	rows.add_theme_constant_override("separation", -14)   # ИЗМЕНЕНО 25.12, 02:00: −14 — опыт прижат к HP вплотную (картинки не налезают: между ними ~6 px)
 	panel.add_child(rows)
 
 	var xp_row := HBoxContainer.new()
@@ -1920,6 +1942,18 @@ func _cam_pan(relative: Vector2) -> void:
 	var px_to_m := 0.045 * _cam_zoom
 	_cam_goal_target.x = clampf(_cam_goal_target.x - relative.x * px_to_m, -CAM_PAN_X, CAM_PAN_X)
 	_cam_goal_target.z = clampf(_cam_goal_target.z - relative.y * px_to_m * 1.4, CAM_PAN_Z_MIN, CAM_PAN_Z_MAX)
+
+
+# ИЗМЕНЕНО 25.12, 00:40 (Никита: «приблизил, поднялся уровень — выбираю из 3 навыков, а увеличение остаётся;
+#   должно само вернуться в обычный экран, чтобы видеть, куда ставить пушку»).
+#   Игра на паузе (экран карт), поэтому плавный подлёт камеры (_update_battle_camera) не работает —
+#   ставим камеру в «домашнее» положение СРАЗУ: зум 1, цель — центр поля.
+func _cam_reset_now() -> void:
+	_cam_zoom = 1.0
+	_cam_goal_zoom = 1.0
+	_cam_target = CAM_HOME_TARGET
+	_cam_goal_target = CAM_HOME_TARGET
+	camera.look_at_from_position(CAM_HOME_TARGET + (CAM_HOME_POS - CAM_HOME_TARGET), CAM_HOME_TARGET, Vector3.UP)
 
 
 func _update_battle_camera(delta: float) -> void:

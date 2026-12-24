@@ -31,13 +31,15 @@ const RANGE_SHARE := {0: 1.0, 2: 0.33, 3: 0.2, 4: 0.5, 5: 0.5, 6: 1.0}
 # ИЗМЕНЕНО (18.12 вечер): ТОЧНОСТЬ — шанс, что выстрел попадёт туда, куда целились.
 # Промах: снаряд летит в точку рядом с целью (дальше, чем ближе). У пушки промах всё равно
 # может задеть сплэшем. У дробовика и огнемёта точность почти не важна — они бьют по площади.
-const ACCURACY := {0: 0.75, 1: 1.0, 2: 0.85, 3: 1.0, 4: 0.5, 5: 0.75, 6: 0.95}
+# ИЗМЕНЕНО 25.12, 00:05 (Никита: «точность пушки 75%, а попадает очень плохо»): пушка (0) 0.75 → 0.85.
+const ACCURACY := {0: 0.85, 1: 1.0, 2: 0.85, 3: 1.0, 4: 0.5, 5: 0.75, 6: 0.95}
 # ИЗМЕНЕНО (решение Никиты 20:04): Гатлинг 50% (было 70%); перегретый Гатлинг — до 10% (см. get_accuracy)
 const GATLING_HOT_ACCURACY := 0.10
 # ИЗМЕНЕНО (решение Никиты 21:12): за сколько секунд НЕПРЕРЫВНОЙ стрельбы Гатлинг раскаляется докрасна
 # (точность падает с 50% до 10%). Считаем по времени, а не по пулям — карты скорострельности
 # не ускоряют перегрев.
-const GATLING_HEAT_TIME := 13.0   # ИЗМЕНЕНО 24.12, 03:15 (Никита: «накаливание на 30% медленнее»): было 10 с
+const GATLING_HEAT_TIME := 15.0   # ИЗМЕНЕНО 25.12, 00:15 (Никита: «накаливание всех пушек ещё на 15%»): 13 → 15 с до перегрева
+#   # ИЗМЕНЕНО 24.12, 03:15 (Никита: «накаливание на 30% медленнее»): было 10 с
 const MAX_ACCURACY := 0.98
 # ИЗМЕНЕНО: СПЛЭШ ядра пушки (метры). Карта «Wide Blast» увеличивает, «Explosive Shell» ×1.3.
 const BASE_SPLASH := 1.4
@@ -167,18 +169,24 @@ func _ready() -> void:
 			attack_range = 15.0
 		# ИЗМЕНЕНО: пулемёт — 2/3 поля, очень часто, слабые пули
 		Kind.GATLING:
-			turn_speed = 84.0     # −30% от 120
+			# ИЗМЕНЕНО 25.12, 00:15 (Никита: «пулемёту скорость, и скорость поворота этой крутящейся пушки»):
+			#   поворот 84 → 126 °/с (в 1.5 раза быстрее переводит ствол на новую цель),
+			#   скорострельность: пауза между пулями 0.12 → 0.09 с (≈ 11 выстрелов/с вместо 8).
+			turn_speed = 126.0
 			aim_tolerance = 6.0
-			cooldown_time = 0.12
+			cooldown_time = 0.09
 			damage = 4.0
 			attack_range = 22.0
 		# ИЗМЕНЕНО (18.12 вечер): ЗЕНИТКА — только по летающим. Снаряд взрывается в воздухе рядом с целью.
 		# ИЗМЕНЕНО (20:04): 4 ствола по очереди, раз в секунду; ТЯЖЁЛЫЙ медленный снаряд (12 м/с), 35 урона
 		Kind.FLAK:
-			turn_speed = 90.0
+			# ИЗМЕНЕНО 25.12, 00:35 (Никита: «зенитка стреляет как пулемёт — мелкие пули, с отдачей стволов,
+			#   летят в 2–3 раза быстрее»): очередь из 4 стволов по кругу — выстрел каждые 0.2 с (было раз в секунду),
+			#   пуля 8 урона (было 35 за тяжёлый снаряд): в секунду ≈ 40 урона — чуть больше, чем было.
+			turn_speed = 110.0
 			aim_tolerance = 8.0
-			cooldown_time = 1.0
-			damage = 35.0
+			cooldown_time = 0.2
+			damage = 8.0
 		# ИЗМЕНЕНО (18.12 вечер): ПАРОВАЯ ГАУСС-ПУШКА — снайпер. Медленно, очень больно, бьёт самого
 		# крепкого врага на поле (циклопа, голема), летающих не трогает.
 		Kind.GAUSS:
@@ -634,10 +642,16 @@ const DISTANCE_KINDS := [Kind.CANNON, Kind.GATLING]
 const MIN_ACCURACY := 0.05                       # хоть 5% шанса попасть остаётся всегда
 
 
+# ИЗМЕНЕНО 25.12, 00:05 — ПОЧЕМУ ПУШКА «МАЗАЛА»: в подсказке писалось 75 %, но к этому ещё вычиталось
+#   по 1 % за каждый метр до цели. Зомби обычно в 20–35 м от пушки → на деле было 40–55 %.
+#   Теперь у пушки штраф за расстояние в 4 раза меньше (0.25 % за метр): в 30 м — 85 − 7.5 ≈ 77 %.
+#   Снаряд теперь быстрый (31 м/с), а быстрый снаряд меньше «уводит» ветром и движением цели — это честно.
+const CANNON_DISTANCE_PENALTY := 0.0025
+
 func get_accuracy(distance: float = -1.0) -> float:
 	var acc := minf(ACCURACY.get(kind, 1.0) + accuracy_bonus, MAX_ACCURACY)
 	if distance >= 0.0 and DISTANCE_KINDS.has(kind):
-		acc -= DISTANCE_PENALTY * distance      # ИЗМЕНЕНО: дальше цель — больше разброс
+		acc -= (CANNON_DISTANCE_PENALTY if kind == Kind.CANNON else DISTANCE_PENALTY) * distance   # дальше цель — больше разброс
 	# ИЗМЕНЕНО (20:04): ПЕРЕГРЕВ ГАТЛИНГА — раскалённые стволы «гуляют», пули летят куда попало.
 	# lerp: при heat = 0 точность обычная, при heat = 1 — 10%. Между ними — плавно.
 	if kind == Kind.GATLING:
@@ -785,7 +799,9 @@ func _fire_cannon(target: Node3D) -> void:
 	if not hit:
 		var ground := target.global_position
 		ground.y = 0.0
-		shot.target_point = _miss_point(ground, 1.5, 3.0)
+		# ИЗМЕНЕНО 25.12, 00:05: промах ближе (1.0–2.2 м вместо 1.5–3 м) — край взрыва (сплэш 1.4 м) часто
+		#   всё равно задевает цель: «почти попал» ощущается честнее, чем снаряд в трёх метрах.
+		shot.target_point = _miss_point(ground, 1.0, 2.2)
 		shot.miss = true
 	shot.shell = true                 # ИЗМЕНЕНО 24.12, 20:30: снаряд, а не ядро
 	shot.arc_factor = CANNON_ARC
@@ -880,19 +896,22 @@ func _fire_flak(target: Node3D) -> void:
 	var k := _flak_next
 	_flak_next = (_flak_next + 1) % maxi(_flak_barrels.size(), 1)
 	var muzzle: Vector3 = _flak_muzzles[k].global_position if not _flak_muzzles.is_empty() else _muzzle.global_position
-	const SHELL_SPEED := 12.0   # тяжёлый снаряд — летит медленно, поэтому упреждение важно
+	const SHELL_SPEED := 32.0   # ИЗМЕНЕНО 25.12, 00:35: 12 → 32 м/с (×2.7) — быстрые мелкие пули-трассеры
 	var flight := muzzle.distance_to(target.global_position) / SHELL_SPEED
 	var meet: Vector3 = target.global_position + Vector3(0, 0.4, target.get("speed") * flight)
 	if target.get("_at_gate"):
 		meet = target.global_position + Vector3(0, 0.4, 0)   # висит у стены — упреждение не нужно
 	if not _hits(target):
-		meet = _miss_point(meet, 2.5, 4.0)                     # промах: разрыв в стороне
-	var shot = Effects.shot(world, muzzle, null, get_damage(), Color(0.22, 0.2, 0.18), SHELL_SPEED, 0.16)
+		meet = _miss_point(meet, 1.2, 2.5)                     # промах: разрыв в стороне (ближе — пули быстрые)
+	# ИЗМЕНЕНО 25.12, 00:35: пуля-трассер (светящаяся чёрточка), а не тёмный шар; маленький разрыв в воздухе
+	var shot = Effects.shot(world, muzzle, null, get_damage(), Color(1.0, 0.8, 0.35), SHELL_SPEED, 0.06)
+	shot.tracer = true
+	shot.tracer_length = 0.9
 	shot.target_point = meet
 	shot.arc_factor = 0.01
-	shot.flak_radius = flak_radius
+	shot.flak_radius = flak_radius * 0.6
 	shot.source = _src()
-	Effects.muzzle_flash(world, muzzle, 0.3)
+	Effects.muzzle_flash(world, muzzle, 0.18)
 	if _flak_barrels.is_empty():
 		return
 	# Откат ЭТОГО ствола назад вдоль своей оси (от дула к казённику) и возврат
@@ -900,9 +919,11 @@ func _fire_flak(target: Node3D) -> void:
 	var back: Vector3 = (barrel.global_position - muzzle).normalized() * 0.25
 	back = barrel.get_parent().global_transform.basis.inverse() * back   # в локальные оси головы
 	var tween := create_tween()
-	tween.tween_property(barrel, "position", _flak_rest[k] + back, 0.04)
-	tween.tween_property(barrel, "position", _flak_rest[k], 0.3).set_trans(Tween.TRANS_SINE)
-	_flak_heat[k] = minf(_flak_heat[k] + 0.315, 1.0)  # ИЗМЕНЕНО 24.12, 03:15: греется на 30% медленнее (было +0.45 за выстрел)
+	tween.tween_property(barrel, "position", _flak_rest[k] + back, 0.03)
+	tween.tween_property(barrel, "position", _flak_rest[k], 0.15).set_trans(Tween.TRANS_SINE)   # ИЗМЕНЕНО 25.12: быстрая отдача — частая стрельба
+	_flak_heat[k] = minf(_flak_heat[k] + 0.055, 1.0)   # ИЗМЕНЕНО 25.12, 00:35: выстрелов в 5 раз больше → нагрев за выстрел в 5 раз меньше
+	#   # ИЗМЕНЕНО 25.12, 00:15: ещё на 15 % медленнее (0.315 → 0.274)
+	#  # ИЗМЕНЕНО 24.12, 03:15: греется на 30% медленнее (было +0.45 за выстрел)
 	_since_shot = 0.0
 	# Пар после выстрела — из ВСЕХ горячих стволов (по решению Никиты)
 	for j in _flak_barrels.size():
@@ -943,7 +964,8 @@ func _fire_gauss(target: Node3D) -> void:
 		v.call("take_damage", dmg * (1.6 if big and upgrades.has("gauss_hunter") else 1.0), _src())
 	Effects.beam(world, from, end, Color(0.7, 0.9, 1.0), 0.12)
 	Effects.muzzle_flash(world, from, 0.35, Color(0.8, 0.95, 1.0))
-	heat = minf(heat + 0.7, 1.0)   # ИЗМЕНЕНО 24.12, 03:15: катушки греются на 30% меньше за выстрел (было сразу 1.0)
+	heat = minf(heat + 0.61, 1.0)   # ИЗМЕНЕНО 25.12, 00:15: на 15 % меньше нагрев за выстрел (0.7 → 0.61)
+	#   # ИЗМЕНЕНО 24.12, 03:15: катушки греются на 30% меньше за выстрел (было сразу 1.0)
 	_since_shot = 0.0
 	# Клапаны по бокам: сильный выброс пара в обе стороны
 	var side := _head.global_transform.basis.x

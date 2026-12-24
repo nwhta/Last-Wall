@@ -375,3 +375,32 @@ Bloater,Bloater,Раздутый
 caps,caps,крышек
 fuel,fuel,топлива
 Not enough resources,Not enough resources,Не хватает ресурсов
+The flamethrower's range +30%.,The flamethrower's range +30%.,Дальность огнемёта +30%.
+The gatling gun fires 30% faster.,The gatling gun fires 30% faster.,Пулемёт стреляет на 30% быстрее.
+"The longer it fires without stopping, the faster it shoots (up to x2).","The longer it fires without stopping, the faster it shoots (up to x2).","Чем дольше стреляет без перерыва, тем быстрее (до ×2)."
+"Anti-air, 4 heavy barrels firing in turn: slow shells burst in the sky. 30% of the field. Flying enemies only.","Anti-air, 4 heavy barrels firing in turn: slow shells burst in the sky. 30% of the field. Flying enemies only.","ПВО, 4 тяжёлых ствола стреляют по очереди: медленные снаряды рвутся в небе. 30% поля. Только по летающим."
+The flak cannon's range +25%.,The flak cannon's range +25%.,Дальность зенитки +25%.
+The shotgun's range +25%.,The shotgun's range +25%.,Дальность дробовика +25%.
+The gatling gun's range +25%.,The gatling gun's range +25%.,Дальность пулемёта +25%.
+The flamethrower's range +20%.,The flamethrower's range +20%.,Дальность огнемёта +20%.
+Ricochet,Ricochet,Рикошет
+Shells bounce to a second enemy for 60% damage.,Shells bounce to a second enemy for 60% damage.,Ядро отскакивает во второго врага (60% урона).
+Two hits for the price of one.,Two hits for the price of one.,Два попадания по цене одного.
+Cuts wood after every run.,Cuts wood after every run.,Пилит дерево после каждого забега.
+Smelts metal after every run.,Smelts metal after every run.,Плавит металл после каждого забега.
+Trades and brings coins after every run.,Trades and brings coins after every run.,Торгует и приносит монеты после каждого забега.
+Checking the perimeter…,Checking the perimeter…,Проверяем периметр…
+Loading the cannons…,Loading the cannons…,Заряжаем пушки…
+Searching for survivors…,Searching for survivors…,Ищем выживших…
+Patching the wall…,Patching the wall…,Латаем стену…
+Refueling the generator…,Refueling the generator…,Заправляем генератор…
+Counting the ammo…,Counting the ammo…,Считаем патроны…
+Ready!,Ready!,Готово!
+Tip: tap the field to fire the main cannon where you point.,Tip: tap the field to fire the main cannon where you point.,"Совет: нажми на поле — главная пушка выстрелит туда, куда показал."
+Tip: a high threat brings hordes — and bigger rewards.,Tip: a high threat brings hordes — and bigger rewards.,Совет: высокая угроза приводит орды — но и награда больше.
+Tip: build the helipad to lower the threat every day.,Tip: build the helipad to lower the threat every day.,Совет: построй вертолётную площадку — угроза будет снижаться каждый день.
+Tip: runners are fast but weak — machine guns handle them best.,Tip: runners are fast but weak — machine guns handle them best.,"Совет: бегуны быстрые, но слабые — лучше всего их косит пулемёт."
+Dmg %d,Dmg %d,Урон %d
+Rng %d m,Rng %d m,Дальн. %d м
+Blast %.1f m,Blast %.1f m,Взрыв %.1f м
+Acc %d%%,Acc %d%%,Точн. %d%%

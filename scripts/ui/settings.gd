@@ -74,9 +74,17 @@ func apply_graphics(root: Node) -> void:
 	# ИЗМЕНЕНО (отзыв Никиты 22.12, 03:01 — «разрешение очень плохое»): 3D рисуется в ПОЛНОМ разрешении
 	# экрана на средней и высокой (было 0.85 — картинка мылилась), на низкой 0.8 (было 0.7).
 	vp.scaling_3d_scale = {"low": 0.8, "medium": 1.0, "high": 1.0}[graphics]
-	vp.msaa_3d = Viewport.MSAA_2X if graphics == "high" else Viewport.MSAA_DISABLED
-	# сглаживание «лесенок» на средней — дешёвый FXAA (размывает только края, почти бесплатно)
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if graphics == "medium" else Viewport.SCREEN_SPACE_AA_DISABLED
+	# ИЗМЕНЕНО 25.12, 01:55 (Никита: «очень нужно сглаживание — на глаз лесенки»). СГЛАЖИВАНИЕ:
+	#   MSAA — видеокарта считает каждый пиксель на краях предметов по 2–4 раза и усредняет: края ровные,
+	#     текстуры остаются чёткими. На телефонах (у них «плиточные» видеокарты) MSAA почти бесплатен —
+	#     усреднение идёт в быстрой памяти внутри чипа. Поэтому теперь MSAA есть и на «Средней».
+	#   FXAA — дешёвое «размытие лесенок» по готовой картинке: ловит то, что MSAA не берёт (тонкие провода,
+	#     вырезанные по картинке листья деревьев и сетка-рабица).
+	#   Низкая: только FXAA. Средняя: MSAA ×2 + FXAA. Высокая: MSAA ×4 + FXAA.
+	vp.msaa_3d = {"low": Viewport.MSAA_DISABLED, "medium": Viewport.MSAA_2X, "high": Viewport.MSAA_4X}[graphics]
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	# листья деревьев и сетка (alpha scissor) с MSAA получают сглаженные края — «alpha to coverage»
+	vp.use_debanding = graphics == "high"
 	for light in root.find_children("*", "DirectionalLight3D", true, false):
 		light.shadow_enabled = graphics != "low"
 		# ИЗМЕНЕНО (22.12, 02:40): тени только поблизости и проще — на телефоне это дорого
