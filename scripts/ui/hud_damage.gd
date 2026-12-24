@@ -79,7 +79,35 @@ func _paint(ci: CanvasItem, size: Vector2) -> void:
 	#   каждая царапина — ломаная из шагов по 4 px. Вид выбирается случайно:
 	#     прямая (угол не меняется), кривая (угол плавно «гуляет»), с изломом 90° посередине;
 	#   длина 12–110 px, когтей 1–3 (параллельно, со сдвигом), толщина у каждой своя.
-	for i in int(round(k * 14.0)):
+	# ИЗМЕНЕНО 24.12, 20:40 (Никита: «добавить царапин, потёртости»): сначала ПОТЁРТОСТИ — места, где краска
+	#   стёрта до металла: облачко из десятков коротких светлых штрихов в одну сторону (как от наждака),
+	#   очень прозрачных. Плюс у верхнего и нижнего края — износ кромки (рваная светлая полоска).
+	for i in int(round(k * 6.0)) + 2:
+		var sc := Vector2(rng.randf() * w, rng.randf_range(0.15, 0.85) * h)
+		if _skip(sc):
+			continue
+		var rad := rng.randf_range(10.0, 26.0)
+		var dir := Vector2.from_angle(rng.randf_range(-0.5, 0.5) + (PI / 2.0 if rng.randf() < 0.3 else 0.0))
+		for j in rng.randi_range(25, 50):
+			var q := sc + Vector2(rng.randf_range(-rad, rad), rng.randf_range(-rad, rad) * 0.5)
+			var l := rng.randf_range(2.0, 8.0)
+			ci.draw_line(q, q + dir * l, Color(0.85, 0.83, 0.76, rng.randf_range(0.05, 0.14)), 1.0, true)
+	if not avoid_center:
+		for edge_y in [1.5, h - 1.5]:
+			var x := 0.0
+			while x < w:
+				var seg := rng.randf_range(6.0, 40.0)
+				if rng.randf() < 0.45:
+					ci.draw_line(Vector2(x, edge_y), Vector2(x + seg, edge_y + rng.randf_range(-0.8, 0.8)), Color(0.8, 0.78, 0.7, rng.randf_range(0.12, 0.3)), rng.randf_range(1.0, 2.2))
+				x += seg + rng.randf_range(4.0, 30.0)
+	# ИЗМЕНЕНО 24.12, 20:40: ЦАРАПИН больше (14 → 22 при максимуме) + мелкие «волосяные» (тонкие и короткие)
+	for i in int(round(k * 16.0)):
+		var hp0 := Vector2(rng.randf() * w, rng.randf_range(0.1, 0.9) * h)
+		if _skip(hp0):
+			continue
+		var ha := rng.randf_range(-PI, PI)
+		ci.draw_line(hp0, hp0 + Vector2.from_angle(ha) * rng.randf_range(5.0, 22.0), Color(0.86, 0.84, 0.78, 0.22), 0.8, true)
+	for i in int(round(k * 22.0)):
 		var p0 := Vector2(rng.randf() * w, rng.randf_range(0.1, 0.9) * h)
 		if _skip(p0):
 			continue
@@ -130,26 +158,70 @@ func _paint(ci: CanvasItem, size: Vector2) -> void:
 			ci.draw_line(Vector2(x, c.y), Vector2(x, c.y + dl), red, rng.randf_range(2.0, 3.5), true)
 			ci.draw_circle(Vector2(x, c.y + dl), 2.4, red)
 		ci.draw_circle(c + Vector2(-r * 0.3, -r * 0.3), r * 0.3, Color(0.5, 0.08, 0.12, 0.35))   # блик — «мокрая»
-	# 3. дырки от пуль
-	# ИЗМЕНЕНО 24.12, 03:58 (Никита: «больше дырок — с этой стороны и с той, и выше текста»):
-	#   одиночные дырки по ВСЕЙ панели (слева, справа, над табличками) + две «очереди» цепочкой.
-	var holes: Array = []
-	for i in int(round(k * 10.0)) + 2:
-		holes.append(Vector2(rng.randf() * w, rng.randf_range(0.1, 0.9) * h))
-	for b in 2:
-		var start := Vector2(rng.randf_range(0.1, 0.85) * w, rng.randf_range(0.15, 0.5) * h)
-		var step := Vector2(rng.randf_range(9.0, 15.0), rng.randf_range(-3.0, 6.0))
-		for i in int(round(k * 4.0)) + 1:
-			holes.append(start + step * i + Vector2(rng.randf_range(-2, 2), rng.randf_range(-2, 2)))
-	for c in holes:
-		if _skip(c):
-			continue
-		var hr := 3.6 if avoid_center else 4.2       # ИЗМЕНЕНО 04:35: дырки чуть мельче
-		ci.draw_circle(c, hr + 1.8, Color(0.7, 0.68, 0.62, 0.7))   # вывернутый металл
-		ci.draw_circle(c, hr, Color(0.02, 0.02, 0.02, 0.95))
-		for s in 4:
-			var a := rng.randf() * TAU
-			ci.draw_line(c + Vector2(cos(a), sin(a)) * 6.0, c + Vector2(cos(a), sin(a)) * rng.randf_range(10.0, 16.0), Color(0.05, 0.05, 0.05, 0.6), 1.2, true)
+	# 3. ИЗМЕНЕНО 24.12, 20:40 (Никита: «пули не вместе, а по 2–3 максимум, рандомно; кое-где от них вмятины,
+	#   они все одинаковые; вмятины в случайных местах, но не много; царапины, потёртости»).
+	#   Было: две длинные «очереди» одинаковых дырок. Стало: ГРУППЫ по 1–3 попадания в случайных местах
+	#   (внутри группы дырки рядом, в 6–16 px), и каждое попадание своё:
+	#     — пробитие (дырка с рваным ободком) разного калибра;
+	#     — рикошет/непробитие: только ВМЯТИНА — металл вдавлен, без дырки;
+	#     — пробитие + вмятина вокруг (металл вогнут вокруг дырки).
+	var groups := int(round(k * 6.0)) + 1
+	for g in groups:
+		var gc := Vector2(rng.randf() * w, rng.randf_range(0.15, 0.85) * h)
+		var n := rng.randi_range(1, 3)
+		for i in n:
+			var c := gc + Vector2(rng.randf_range(-16, 16), rng.randf_range(-7, 7)) * (0.0 if i == 0 else 1.0)
+			if _skip(c):
+				continue
+			var roll := rng.randf()
+			var cal := rng.randf_range(2.6, 4.8) * (0.85 if avoid_center else 1.0)
+			if roll < 0.25:
+				_dent(ci, c, cal * rng.randf_range(1.6, 2.4), rng)
+			elif roll < 0.55:
+				_dent(ci, c, cal * 2.6, rng)
+				_hole(ci, c, cal, rng)
+			else:
+				_hole(ci, c, cal, rng)
+	# 4. отдельные ВМЯТИНЫ (удары, камни) — немного: 1…4
+	for i in rng.randi_range(1, 1 + int(k * 3.0)):
+		var c := Vector2(rng.randf() * w, rng.randf_range(0.2, 0.8) * h)
+		if not _skip(c):
+			_dent(ci, c, rng.randf_range(7.0, 14.0), rng)
+
+
+# ВМЯТИНА: металл вдавлен. Свет на панели «сверху-слева», поэтому у вогнутой ямки ВЕРХНИЙ-ЛЕВЫЙ край
+#   в тени (тёмный полумесяц), а НИЖНИЙ-ПРАВЫЙ — освещён (светлый). Рисуем стопкой полупрозрачных кругов
+#   со сдвигом — получается мягкий объём без картинки. Сама ямка чуть темнее панели.
+func _dent(ci: CanvasItem, c: Vector2, r: float, rng: RandomNumberGenerator) -> void:
+	var sq := Vector2(1.0, rng.randf_range(0.7, 1.0))          # чуть сплюснута — ямки разные
+	var rot := rng.randf_range(-0.4, 0.4)
+	for i in 4:
+		var t := float(i) / 3.0
+		ci.draw_set_transform(c, rot, sq)
+		ci.draw_circle(Vector2(r * 0.18, r * 0.18) * (1.0 - t), r * (1.0 - t * 0.35), Color(0.85, 0.82, 0.75, 0.11))   # блик снизу-справа
+		ci.draw_circle(Vector2(-r * 0.2, -r * 0.2) * (1.0 - t), r * (0.85 - t * 0.3), Color(0, 0, 0, 0.2))           # тень сверху-слева
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ci.draw_arc(c, r * 0.95, PI * 0.15, PI * 0.85, 10, Color(0.9, 0.88, 0.8, 0.25), 1.0, true)   # светлая кромка снизу
+
+
+# ДЫРКА ОТ ПУЛИ: каждая чуть разная — калибр, форма ободка (неровный многоугольник «лепестками»
+#   вывернутого металла), число и длина трещин 2–5, иногда след копоти/ржавчины вокруг.
+func _hole(ci: CanvasItem, c: Vector2, r: float, rng: RandomNumberGenerator) -> void:
+	if rng.randf() < 0.4:
+		ci.draw_circle(c, r * 2.4, Color(0.12, 0.08, 0.05, 0.18))   # копоть/ржавчина вокруг
+	# ИЗМЕНЕНО 21:35: ободок и дырку рисуем кругами (многоугольники с «лепестками» иногда не триангулировались)
+	ci.draw_circle(c, r + 1.8, Color(0.72, 0.7, 0.64, 0.7))          # вывернутый светлый металл
+	for i in rng.randi_range(4, 7):                                  # неровные «лепестки» по краю
+		var a := rng.randf() * TAU
+		ci.draw_circle(c + Vector2(cos(a), sin(a)) * (r + 1.2), rng.randf_range(1.0, 2.0), Color(0.75, 0.73, 0.67, 0.7))
+	ci.draw_circle(c, r, Color(0.02, 0.02, 0.02, 0.96))
+	ci.draw_circle(c + Vector2(rng.randf_range(-0.6, 0.6), rng.randf_range(-0.6, 0.6)), r * 0.85, Color(0, 0, 0, 1))
+	for s in rng.randi_range(2, 5):
+		var a := rng.randf() * TAU
+		var r0 := r + 1.5
+		var l := rng.randf_range(4.0, 12.0)
+		var mid := c + Vector2(cos(a), sin(a)) * (r0 + l * 0.5) + Vector2(rng.randf_range(-1.5, 1.5), rng.randf_range(-1.5, 1.5))
+		ci.draw_polyline(PackedVector2Array([c + Vector2(cos(a), sin(a)) * r0, mid, c + Vector2(cos(a), sin(a)) * (r0 + l)]), Color(0.05, 0.05, 0.05, 0.55), 1.0, true)
 
 
 

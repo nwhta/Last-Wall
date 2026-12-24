@@ -40,23 +40,28 @@ func _draw() -> void:
 	draw_circle(c, r, Color(0.06, 0.05, 0.05))                  # пустая колба
 	# жидкость: многоугольник — снизу по дуге круга, сверху волнистая линия на высоте level
 	var level := c.y + r - 2.0 * r * clampf(_shown / 100.0, 0.0, 1.0)
+	# ИЗМЕНЕНО 24.12, 21:40 (найдено при проверке: «Invalid polygon data, triangulation failed» каждый кадр):
+	#   у краёв круга верх жидкости совпадал с низом — точки-дубли, многоугольник нулевой толщины.
+	#   Теперь берём только те столбцы, где слой жидкости толще 0.5 px; верх идёт слева направо, низ — обратно.
 	var pts := PackedVector2Array()
+	var bottom := PackedVector2Array()
 	var n := 28
 	for i in n + 1:
-		var x := c.x - r + 2.0 * r * i / n
+		var x := c.x - r * 0.98 + 1.96 * r * i / n
 		# ИЗМЕНЕНО 05:45 (Никита: «жидкость бурлит»): поверхность неспокойная — три волны + «всплески»
 		var y := level + sin(_t * 4.0 + i * 0.6) * 2.0 + sin(_t * 2.7 - i * 0.9) * 1.5 + sin(_t * 9.0 + i * 1.7) * 0.8
 		var dx := x - c.x
 		var half_chord := sqrt(maxf(r * r - dx * dx, 0.0))
-		y = clampf(y, c.y - half_chord, c.y + half_chord)          # не выходим за круг
-		pts.append(Vector2(x, y))
-	for i in range(n, -1, -1):                                      # низ — по дуге
-		var x2 := c.x - r + 2.0 * r * i / n
-		var dx2 := x2 - c.x
-		pts.append(Vector2(x2, c.y + sqrt(maxf(r * r - dx2 * dx2, 0.0))))
+		y = maxf(y, c.y - half_chord)                               # не выше круга
+		var yb := c.y + half_chord
+		if yb - y > 0.5:
+			pts.append(Vector2(x, y))
+			bottom.append(Vector2(x, yb))
+	for i in range(bottom.size() - 1, -1, -1):                      # низ — по дуге, справа налево
+		pts.append(bottom[i])
 	var hot := _shown / 100.0
 	var liquid := Color(1.0, 0.55, 0.1).lerp(Color(0.85, 0.12, 0.05), clampf((hot - 0.5) * 2.0, 0.0, 1.0))
-	if value > 0.5:
+	if value > 0.5 and pts.size() >= 4:
 		draw_colored_polygon(pts, liquid)
 	# пузырьки
 	for k in 9:

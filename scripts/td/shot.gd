@@ -41,6 +41,10 @@ var miss := false
 var is_bomb := false         # ИЗМЕНЕНО (21:20): ядро гарпии — при падении на башню маленький взрыв            # ИЗМЕНЕНО: снаряд-промах (летит в точку рядом с целью)
 var flak_radius := 0.0       # ИЗМЕНЕНО: зенитный снаряд — разрыв в воздухе, бьёт летающих в этом радиусе   # ИЗМЕНЕНО: пулемёт «Incendiary Belt» — эта пуля поджигает врага
 var tracer_length := 0.6
+# ИЗМЕНЕНО 24.12, 20:30 (Никита: «ядро пушки изменить на пулю, на снаряд; летит по траектории, но в 2 раза быстрее»):
+#   shell = true — вместо чугунного шара АРТИЛЛЕРИЙСКИЙ СНАРЯД: латунная гильза-корпус с тёмным носом,
+#   летит носом вперёд (поворачиваем по направлению полёта), за ним — светящийся трассер-хвост.
+var shell := false
 
 var _start: Vector3
 var _last_target_pos: Vector3
@@ -79,6 +83,8 @@ func _ready() -> void:
 
 # ИЗМЕНЕНО: старт считаем, когда снаряд уже поставлен в мир (Effects.shot ставит позицию ПОСЛЕ add_child)
 func _start_flight() -> void:
+	if shell:
+		_make_shell()
 	_start = global_position
 	if is_instance_valid(target):
 		_last_target_pos = target.global_position + Vector3(0, 0.4, 0)
@@ -105,8 +111,8 @@ func _physics_process(delta: float) -> void:
 	var lift := 4.0 * _arc_height * s * (1.0 - s)          # парабола вверх
 	var previous := global_position
 	global_position = flat + Vector3(0, lift, 0)
-	# ИЗМЕНЕНО: трассер поворачиваем «носом» по направлению движения
-	if tracer:
+	# ИЗМЕНЕНО: трассер (и снаряд пушки — ИЗМЕНЕНО 24.12, 20:30) поворачиваем «носом» по направлению движения
+	if tracer or shell:
 		var dir := global_position - previous
 		if dir.length() > 0.001 and absf(dir.normalized().y) < 0.98:
 			look_at(global_position + dir, Vector3.UP)
@@ -116,6 +122,60 @@ func _physics_process(delta: float) -> void:
 
 	if s >= 1.0:
 		_hit()
+
+
+# ИЗМЕНЕНО 24.12, 20:30: модель снаряда. Сам узел (MeshInstance3D) «прозрачный» (mesh = null),
+#   а внутри — дети, вытянутые вдоль оси −Z (это «нос»: look_at направляет −Z по полёту):
+#   корпус — латунный цилиндр, нос — тёмный конус, сзади — светящийся оранжевый трассер.
+#   Материалы общие для всех снарядов (static) — каждый выстрел не создаёт новые.
+static var _shell_mats := {}
+
+func _make_shell() -> void:
+	mesh = null
+	if _shell_mats.is_empty():
+		var brass := StandardMaterial3D.new()
+		brass.albedo_color = Color(0.72, 0.55, 0.25)
+		brass.metallic = 0.8
+		brass.roughness = 0.35
+		var nose := StandardMaterial3D.new()
+		nose.albedo_color = Color(0.2, 0.22, 0.2)
+		nose.metallic = 0.5
+		nose.roughness = 0.5
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow.albedo_color = Color(1.0, 0.62, 0.2, 0.85)
+		_shell_mats = {"brass": brass, "nose": nose, "glow": glow}
+	var r := radius * 0.55
+	var body := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = r
+	cyl.bottom_radius = r
+	cyl.height = r * 4.0
+	cyl.radial_segments = 8
+	body.mesh = cyl
+	body.material_override = _shell_mats.brass
+	body.rotation.x = PI / 2                 # цилиндр стоит вдоль Y → кладём вдоль Z
+	add_child(body)
+	var cone := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.0                      # конус: верх острый
+	cm.bottom_radius = r
+	cm.height = r * 2.2
+	cm.radial_segments = 8
+	cone.mesh = cm
+	cone.material_override = _shell_mats.nose
+	cone.rotation.x = -PI / 2                # острием вперёд (−Z)
+	cone.position.z = -r * 3.1
+	add_child(cone)
+	var tail := MeshInstance3D.new()
+	var tb := BoxMesh.new()
+	tb.size = Vector3(r * 1.2, r * 1.2, r * 9.0)
+	tail.mesh = tb
+	tail.material_override = _shell_mats.glow
+	tail.position.z = r * 6.5                # хвост позади корпуса
+	tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(tail)
 
 
 func _hit() -> void:
@@ -131,7 +191,10 @@ func _hit() -> void:
 		queue_free()
 		return
 	# Звук попадания во врага (по башне звучит её собственный «дзынь» в hero.gd)
-	if is_instance_valid(target) and target.is_in_group("enemies"):
+	# ИЗМЕНЕНО 24.12, 21:30: снаряд пушки при падении РВЁТСЯ — глухой взрыв с комьями земли (explosion.wav)
+	if shell:
+		Effects.play_sound("explosion")
+	elif is_instance_valid(target) and target.is_in_group("enemies"):
 		Effects.play_sound("hit")
 	if is_bomb:
 		Effects.explosion(world, hit_pos, 0.9)
@@ -144,7 +207,7 @@ func _hit() -> void:
 	# ИЗМЕНЕНО: СПЛЭШ — урон всем вокруг места падения + анимация ударной волны
 	if splash_radius > 0.0:
 		Effects.splash(world, hit_pos, splash_radius)
-		if target_point != null:
+		if target_point != null and not shell:
 			Effects.play_sound("hit")
 		# Выстрел пальцем в точку — полный урон всем в радиусе; промах автоматики — как обычный сплэш
 		var splash_damage := damage if (target_point != null and not miss) else damage * splash_mult

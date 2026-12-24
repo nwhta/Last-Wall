@@ -64,7 +64,8 @@ const SPAWN_HALF_WIDTH := 6.5               # ширина полосы, по к
 
 # Места башен на стене: X слева направо. Z считается по дуге (функция _arc_z).
 const HERO_X: Array[float] = [-6.0, -3.0, 0.0, 3.0, 6.0]
-const ENEMY_SPEED_MULT := 0.52   # ИЗМЕНЕНО 24.12, 01:25 (Никита: «всех медленнее»): было 0.65 (−20%).
+const ENEMY_SPEED_MULT := 0.66   # ИЗМЕНЕНО 24.12, 20:20 (Никита: «зомби побыстрее — ходячих и бегунов»): 0.52 → 0.66 (+27%).
+#   # ИЗМЕНЕНО 24.12, 01:25 (Никита: «всех медленнее»): было 0.65 (−20%).
 # ИЗМЕНЕНО (22.12, 02:25): общий множитель скорости врагов (на телефоне было слишком быстро)
 const WALL_TOP := 3.0  # высота стены: башни стоят наверху
 # ИЗМЕНЕНО (решение 18.12.2026): старт — только ГЛАВНАЯ пушка по центру (место 2).
@@ -191,6 +192,14 @@ func _ready() -> void:
 	sfx.process_mode = Node.PROCESS_MODE_ALWAYS  # звук играет и во время паузы (экран карт)
 	add_child(sfx)
 	Effects.sfx = sfx
+	# ИЗМЕНЕНО 24.12, 21:30: фон боя — тихий ветер над мёртвым пригородом (тот же, что на базе), петлёй.
+	var wind := AudioStreamPlayer.new()
+	wind.stream = load("res://assets/sounds/castle/wind_loop.wav")
+	wind.volume_db = -22.0
+	wind.bus = "SFX"
+	add_child(wind)
+	wind.finished.connect(wind.play)
+	wind.play()
 	map_id = Settings.current_map                  # ИЗМЕНЕНО (20:04): на какой карте играем
 	Maps.build(self, map_id)                       # ИЗМЕНЕНО: окружение карты (было _build_field)
 	_build_gate()
@@ -741,6 +750,16 @@ func _spawn_enemy(kind: String = "") -> void:
 	# Прямая дорога: каждый враг выходит в случайном месте по ширине и идёт прямо вниз
 	var x := randf_range(-SPAWN_HALF_WIDTH, SPAWN_HALF_WIDTH)
 	enemy.position = Vector3(x, 0, SPAWN_Z)
+	# ИЗМЕНЕНО 24.12, 20:00 (Никита: «дома тоже должны иметь физику — откуда они выходят»): зомби появлялись
+	#   ВНУТРИ домов первого ряда (SPAWN_Z = −36 как раз в их глубине) и шли сквозь стену. Теперь 70 % выходят
+	#   из ДВЕРЕЙ домов (точки перед дверью, их запоминает maps.gd), остальные — из проезда по дороге между домами.
+	var door = Maps.Blockers.random_door()
+	if door != null and randf() < 0.7:
+		x = door.x + randf_range(-0.4, 0.4)
+		enemy.position = Vector3(x, 0, door.y)
+	elif door != null:
+		x = randf_range(-3.0, 3.0)             # проезд для дороги в первом ряду домов
+		enemy.position = Vector3(x, 0, SPAWN_Z)
 	var map: Dictionary = Maps.MAPS[map_id]
 	if map.spawn == "cave":
 		# ИЗМЕНЕНО: выходят из ПЕЩЕРЫ в центре (x ±1.5) и по дороге расходятся к своему x

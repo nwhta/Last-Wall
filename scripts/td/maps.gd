@@ -12,6 +12,7 @@
 #
 # Всё рисуется из простых фигур (как раньше лес) — позже заменим моделями по скетчам.
 extends RefCounted
+const Blockers = preload("res://scripts/td/blockers.gd")   # ИЗМЕНЕНО 24.12, 20:00: препятствия для зомби
 const GrassField = preload("res://scripts/castle/grass_field.gd")   # ИЗМЕНЕНО 24.12, 02:50
 
 const ORDER := ["forest", "caves", "snow", "swamp"]
@@ -55,6 +56,7 @@ static func build(game: Node3D, map_id: String) -> void:
 	var map: Dictionary = MAPS.get(map_id, MAPS["forest"])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(map_id)   # одинаковая расстановка при каждом запуске этой карты
+	Blockers.clear()          # ИЗМЕНЕНО 24.12, 20:00: новый бой — новый список препятствий
 	_setup_light(game, map)
 	_paint_ground(game, map, rng)
 	match map_id:
@@ -454,10 +456,62 @@ static func _build_suburb(game: Node3D, map: Dictionary, rng: RandomNumberGenera
 		var x := -17.0 + rng.randf_range(0, 1.0)
 		while x < 17.0:
 			if absf(x) > 4.5 or row == 1:   # в первом ряду — проезд для дороги
-				_add_house(game, Vector3(x, 0, map.edge_z - 2.0 - row * 7.0), rng, 0.85 - row * 0.25)
+				_add_house(game, Vector3(x, 0, map.edge_z - 2.0 - row * 7.0), rng, 0.85 - row * 0.25, row == 0)
 			x += rng.randf_range(6.0, 8.0)
+	_ground_detail(game, rng)   # ИЗМЕНЕНО 24.12, 20:50: земля «прорисована»: грязь, лужи, сено, копоть, трещины
 	# ИЗМЕНЕНО 24.12, 19:25: чёрную полосу за домами убрал — земля теперь бесконечная, край прятать не нужно,
 	#   а с чистым ближним туманом полоса стала видна как чёрная дыра за домами.
+
+
+# ИЗМЕНЕНО 24.12, 20:50 (Никита: «землю прорисовать, не сильно»). Пятна на земле: грязь, лужи, клочья сена,
+#   копоть, воронки — на обочинах; трещины и пара луж — на самой дороге. Не много и полупрозрачно,
+#   чтобы земля перестала быть «одной краской», но не стала пёстрой.
+# Как дёшево: для КАЖДОЙ картинки один MultiMeshInstance3D — все её копии (5–12 штук) рисуются
+#   ОДНОЙ командой. Каждая копия — плоский квадрат со своим поворотом и размером (Transform3D).
+#   Высота у разных картинок чуть разная (0.02…0.05 м), чтобы пятна не мерцали друг сквозь друга.
+const DETAIL := [
+	# картинка, сколько, размер от…до (м), где ("side" — обочины, "road" — дорога), прозрачность, высота
+	["gpt_decal_mud_splat", 12, 1.6, 3.4, "side", 0.75, 0.021],
+	["gpt_decal_hay", 10, 1.2, 2.4, "side", 0.7, 0.024],
+	["gpt_decal_puddle_1", 3, 1.4, 2.6, "side", 0.8, 0.027],
+	["gpt_decal_puddle_2", 2, 1.2, 2.0, "road", 0.75, 0.03],
+	["decal_scorch", 5, 1.8, 3.2, "side", 0.55, 0.033],
+	["gpt_decal_crater", 3, 1.6, 2.6, "side", 0.8, 0.036],
+	["gpt_decal_crack_wall", 6, 1.2, 2.2, "road", 0.6, 0.039],
+]
+
+static func _ground_detail(game: Node3D, rng: RandomNumberGenerator) -> void:
+	for d in DETAIL:
+		var file: String = d[0]
+		if not ResourceLoader.exists("res://assets/textures/%s.png" % file):
+			continue
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = load("res://assets/textures/%s.png" % file)
+		mat.albedo_color = Color(1, 1, 1, d[5])
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		mat.roughness = 0.35 if file.contains("puddle") else 1.0   # лужи блестят
+		var plane := PlaneMesh.new()
+		plane.size = Vector2.ONE
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = plane
+		mm.instance_count = d[1]
+		for i in d[1]:
+			var x: float
+			if d[4] == "road":
+				x = rng.randf_range(-3.0, 3.0)
+			else:
+				x = (-1.0 if rng.randf() < 0.5 else 1.0) * rng.randf_range(4.5, 16.0)
+			var z := rng.randf_range(-32.0, -2.0)
+			var sz := rng.randf_range(d[2], d[3])
+			var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sz, 1.0, sz * rng.randf_range(0.8, 1.2)))
+			mm.set_instance_transform(i, Transform3D(basis, Vector3(x, d[6], z)))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		game.add_child(mmi)
 
 
 # Материал с картинкой. Трипланарно в мировых координатах: картинка «ложится» на любую форму
@@ -500,6 +554,7 @@ static func _add_car(game: Node3D, pos: Vector3, rng: RandomNumberGenerator, sno
 	root.position = pos
 	root.rotation.y = rng.randf_range(-0.6, 0.6) + (PI if rng.randf() < 0.5 else 0.0)
 	game.add_child(root)
+	Blockers.add_rect(pos, Vector2(1.9, 4.3), root.rotation.y)   # ИЗМЕНЕНО 24.12, 20:00: машину обходят
 	var paint := _mat(CAR_COLORS[rng.randi() % CAR_COLORS.size()], 0.7)
 	var rust := _tex("tex_metal_rust", 1.5, Color(0.8, 0.7, 0.6))
 	var glass := _mat(Color(0.08, 0.1, 0.12), 0.2)
@@ -533,6 +588,7 @@ static func _add_car(game: Node3D, pos: Vector3, rng: RandomNumberGenerator, sno
 # Бетонный блок-отбойник (трапеция из двух брусков)
 static func _add_barrier(game: Node3D, pos: Vector3, rot_y: float) -> void:
 	var mat := _tex("tex_concrete", 2.0, Color(0.8, 0.8, 0.8))
+	Blockers.add_rect(pos, Vector2(2.0, 0.7), rot_y)   # ИЗМЕНЕНО 24.12, 20:00
 	_box(game, Vector3(2.0, 0.35, 0.7), pos + Vector3(0, 0.18, 0), mat, rot_y)
 	_box(game, Vector3(2.0, 0.55, 0.3), pos + Vector3(0, 0.62, 0), mat, rot_y)
 
@@ -549,6 +605,7 @@ static func _add_barrel(game: Node3D, pos: Vector3, rng: RandomNumberGenerator, 
 	var col := Color(0.75, 0.6, 0.15) if (toxic or rng.randf() < 0.3) else Color(0.4, 0.22, 0.14)
 	b.material_override = _mat(col, 0.7)
 	b.position = pos + Vector3(0, 0.45, 0)
+	Blockers.add_rect(pos, Vector2(0.7, 0.7), 0.0)   # ИЗМЕНЕНО 24.12, 20:00
 	if rng.randf() < 0.3:                  # опрокинутая бочка
 		b.rotation.z = PI / 2
 		b.position.y = 0.32
@@ -568,6 +625,7 @@ static func _add_pole(game: Node3D, pos: Vector3, rng: RandomNumberGenerator) ->
 	root.position = pos
 	root.rotation.z = rng.randf_range(-0.12, 0.12) + (0.45 if rng.randf() < 0.2 else 0.0)
 	game.add_child(root)
+	Blockers.add_rect(pos, Vector2(0.3, 0.3), 0.0)   # ИЗМЕНЕНО 24.12, 20:00: в столб не врезаются
 	_box(root, Vector3(0.18, 6.0, 0.18), Vector3(0, 3.0, 0), wood)
 	_box(root, Vector3(1.4, 0.12, 0.12), Vector3(0, 5.6, 0), wood)
 
@@ -595,7 +653,7 @@ static func _ground_decal(game: Node3D, file: String, pos: Vector3, size: float,
 
 # Разрушенный дом: бетонные стены, двускатная крыша (иногда провалена), тёмные окна,
 # доски поперёк окон. shade — дальние дома темнее (глубина).
-static func _add_house(game: Node3D, pos: Vector3, rng: RandomNumberGenerator, shade: float) -> void:
+static func _add_house(game: Node3D, pos: Vector3, rng: RandomNumberGenerator, shade: float, front: bool = false) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	root.rotation.y = rng.randf_range(-0.15, 0.15)
@@ -603,6 +661,12 @@ static func _add_house(game: Node3D, pos: Vector3, rng: RandomNumberGenerator, s
 	var w := rng.randf_range(4.5, 6.0)
 	var d := rng.randf_range(4.0, 5.0)
 	var h := rng.randf_range(2.8, 3.6) * (2.0 if rng.randf() < 0.3 else 1.0)   # иногда двухэтажный
+	# ИЗМЕНЕНО 24.12, 20:00: дом — препятствие (зомби не проходят сквозь стены); у домов первого ряда
+	#   запоминаем точку перед дверью (дверь в центре стены, обращённой к полю, +Z): оттуда зомби выходят.
+	Blockers.add_rect(pos, Vector2(w, d), root.rotation.y)
+	if front:
+		var door := root.transform * Vector3(0, 0, d / 2 + 0.7)     # локальная точка → мировая
+		Blockers.DOORS.append(Vector2(door.x, door.z))
 	var wall := _tex("tex_concrete", 3.0, Color(0.75, 0.72, 0.66) * shade)
 	var dark := _mat(Color(0.03, 0.03, 0.03))
 	var board := _mat(Color(0.32, 0.25, 0.17) * shade)

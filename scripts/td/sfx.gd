@@ -24,7 +24,7 @@ const SOUNDS := {
 	"level_up":    [preload("res://assets/sounds/level_up.wav"), -3.0, 0.3],
 	"mortar":      [preload("res://assets/sounds/mortar.wav"), -4.0, 0.08],   # ИЗМЕНЕНО
 	"flame":       [preload("res://assets/sounds/flame.wav"), -8.0, 0.3],     # ИЗМЕНЕНО
-	"gatling":     [preload("res://assets/sounds/gatling.wav"), -9.0, 0.05],  # ИЗМЕНЕНО: пулемёт (тише — стреляет часто)
+	"gatling":     [preload("res://assets/sounds/gatling.wav"), -11.0, 0.06],   # ИЗМЕНЕНО 24.12, 21:30: новый выстрел с эхом — тише  # ИЗМЕНЕНО: пулемёт (тише — стреляет часто)
 	"build":       [preload("res://assets/sounds/build.wav"), -2.0, 0.5],     # ИЗМЕНЕНО: створки + тяжёлый выезд башни (3.4 с)
 	"big_hit":     [preload("res://assets/sounds/big_hit.wav"), -3.0, 0.15],  # ИЗМЕНЕНО: дубина циклопа / кулаки голема
 	"crumble":     [preload("res://assets/sounds/crumble.wav"), -1.0, 0.5],   # ИЗМЕНЕНО: голем рассыпается
@@ -35,6 +35,8 @@ const SOUNDS := {
 	"coins":       [preload("res://assets/sounds/coins.wav"), -6.0, 0.3],     # ИЗМЕНЕНО (22:20): сбор ресурсов в замке
 	"repair":      [preload("res://assets/sounds/repair.wav"), -12.0, 0.3],   # ИЗМЕНЕНО (22:26): молоток ремонтника (+1 HP)
 	"war_horn":    [preload("res://assets/sounds/war_horn.wav"), -3.0, 0.0],  # ИЗМЕНЕНО (23:45): горн — начало волны
+	# ИЗМЕНЕНО 24.12, 21:30: разрыв артиллерийского снаряда (make_sfx.py). Не чаще 8 раз в секунду.
+	"explosion":   [preload("res://assets/sounds/explosion.wav"), -6.0, 0.12],
 }
 
 var _players: Array[AudioStreamPlayer] = []

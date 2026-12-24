@@ -11,7 +11,8 @@
 # и сам их анимирует: ноги шагают, руки машут, крылья хлопают. Это «процедурная анимация» —
 # без скелета и без записанных анимаций, просто синусы от времени.
 extends Node3D
-const BlobShadow = preload("res://scripts/td/blob_shadow.gd")   # ИЗМЕНЕНО 24.12, 00:25: пятно-тень
+const BlobShadow = preload("res://scripts/td/blob_shadow.gd")
+const Blockers = preload("res://scripts/td/blockers.gd")   # ИЗМЕНЕНО 24.12, 20:00: машины/дома/бочки — не сквозь них   # ИЗМЕНЕНО 24.12, 00:25: пятно-тень
 
 signal died(enemy)
 
@@ -65,7 +66,8 @@ const TYPES := {
 	# ИЗМЕНЕНО 24.12, 03:30 (Никита: «ползущие медленнее, бегущие довольно быстрые, идущие помедленнее — между ними»):
 	#   бегун 2.5 → 3.0 (на поле ≈1.95 м/с), заражённый-идущий 1.6 → 1.4 (≈0.91 м/с); ползуны — см. _skinned_variant.
 	#   Итог по скорости: ползун ≈0.47 < плетётся ≈0.55 < идёт ≈0.91 < бежит ≈1.95 м/с.
-	"goblin":  {"hp": 1.0, "speed": 3.0, "damage": 5.0, "attack": 1.0, "xp": 1.0, "knock": 1.0, "bar": false, "height": 2.0, "flying": false, "scale": 1.2},
+	# ИЗМЕНЕНО 24.12, 20:20: бегун ещё быстрее — 3.0 → 3.9 м/с (с общим множителем ≈ 2.6 м/с на поле, было 1.6)
+	"goblin":  {"hp": 1.0, "speed": 3.9, "damage": 5.0, "attack": 1.0, "xp": 1.0, "knock": 1.0, "bar": false, "height": 2.0, "flying": false, "scale": 1.2},
 	"cyclops": {"hp": 6.0, "speed": 0.85, "damage": 20.0, "attack": 2.6, "xp": 4.0, "knock": 0.3, "bar": true, "height": 3.2, "flying": false, "scale": 1.3},
 	"golem":   {"hp": 18.0, "speed": 0.65, "damage": 35.0, "attack": 2.2, "xp": 10.0, "knock": 0.0, "bar": true, "height": 3.1, "flying": false, "scale": 1.6},
 	"harpy":   {"hp": 0.6, "speed": 3.2, "damage": 4.0, "attack": 2.0, "xp": 1.0, "knock": 0.0, "bar": false, "height": 0.8, "flying": true, "scale": 1.5},
@@ -398,11 +400,18 @@ func _physics_process(delta: float) -> void:
 			var steer := _avoid(move)
 			move *= steer.x          # впереди кто-то вплотную → притормозил
 			side = steer.y           # шаг вбок, чтобы обойти
+			# ИЗМЕНЕНО 24.12, 20:00: обход препятствий (машины, дома, бочки) — шаг вбок, как от соседа
+			var bside := _blockers_steer(delta)
+			if bside != 0.0:
+				side += bside
+				move *= 0.55                 # обходя, вперёд идёт медленнее
 			position.x = clampf(position.x + side, -FIELD_HALF_X, FIELD_HALF_X)
 			if target_x != null:
 				target_x = clampf(target_x + side, -FIELD_HALF_X, FIELD_HALF_X)   # обошёл — новая «своя» линия
 		position.z += move
 		progress += move
+		if not flying:
+			_blockers_push()                 # ИЗМЕНЕНО 24.12, 20:00: оказался внутри — вытолкнуть наружу
 		if target_x != null:
 			position.x = move_toward(position.x, target_x, move * 0.6)   # расходимся от пещеры
 		if not flying:
@@ -478,6 +487,41 @@ func _avoid(move: float) -> Vector2:
 				close = maxf(close, 0.8)               # стоящего или медленного (голем) обходим решительно, не ждём
 			side += dir * close * speed * get_physics_process_delta_time() * 2.2
 	return Vector2(slow, side)
+
+
+# ИЗМЕНЕНО 24.12, 20:00 (Никита: «зомби проходят объекты — нельзя, нужна физика»). См. blockers.gd.
+# _blockers_steer — если впереди препятствие, вернуть шаг вбок на этот кадр (м).
+#   _block_dir «запоминает» выбранную сторону на 0.6 с: иначе у самого края препятствия зомби
+#   дёргался бы влево-вправо каждый кадр.
+var _block_dir := 0.0
+var _block_t := 0.0
+
+func _blockers_steer(delta: float) -> float:
+	if Blockers.LIST.is_empty():
+		return 0.0
+	var r: float = BODY_R.get(kind, 0.6) * scale.x
+	var d := Blockers.steer(Vector2(position.x, position.z), r, 2.6, FIELD_HALF_X)
+	if d != 0.0:
+		if _block_t <= 0.0 or _block_dir == 0.0:
+			_block_dir = d
+		_block_t = 0.6
+	else:
+		_block_t -= delta
+		if _block_t <= 0.0:
+			_block_dir = 0.0
+	return _block_dir * speed * delta * 1.4
+
+
+# _blockers_push — «твёрдость» препятствий: если зомби влез внутрь (толкнули соседи), выталкиваем
+#   по кратчайшей стороне. Так пройти сквозь машину или дом невозможно в принципе.
+func _blockers_push() -> void:
+	if Blockers.LIST.is_empty():
+		return
+	var r: float = BODY_R.get(kind, 0.6) * scale.x * 0.8
+	var sh := Blockers.push_out(Vector2(position.x, position.z), r)
+	if sh != Vector2.ZERO:
+		position.x = clampf(position.x + sh.x, -FIELD_HALF_X, FIELD_HALF_X)
+		position.z += sh.y
 
 
 # Повернуть тело в сторону движения (плавно). Прямо к стене — 0; шаг вбок — поворот на угол обхода.

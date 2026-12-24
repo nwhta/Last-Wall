@@ -26,6 +26,7 @@ const SFX := {
 	"owl": ["owl_1", "owl_2"],
 	"steam": ["steam_1", "steam_2"],
 	"zap": ["res://assets/sounds/tesla.wav"],   # ИЗМЕНЕНО 08:40: треск разряда электростанции
+	"car": ["car_pass_1", "car_pass_2"],        # ИЗМЕНЕНО 24.12, 21:20: машины по хайвею вдали
 }
 
 var castle: Node3D
@@ -35,7 +36,10 @@ var _fire: AudioStreamPlayer
 var _pool: Array = []          # 4 плеера для событий — несколько звуков могут звучать вместе
 # [звуков в серии от…до, пауза внутри серии от…до (с), молчание между сериями от…до (с)]
 const SPELLS := {
-	"bird": [2, 6, 2.0, 7.0, 20.0, 120.0],
+	# ИЗМЕНЕНО 24.12, 21:20 (Никита: «птицы слишком навязчиво, постоянно — сделать рандомно, от … до 40 секунд»):
+	#   теперь птица поёт ОДИН раз, а следующая — через случайные 4…40 с (было: серии по 2–6 подряд).
+	"bird": [1, 1, 0.0, 0.0, 4.0, 40.0],
+	"car": [1, 1, 0.0, 0.0, 12.0, 45.0],     # ИЗМЕНЕНО 24.12, 21:20: машина проезжает раз в 12–45 с
 	"hammer": [3, 8, 3.0, 6.0, 25.0, 90.0],
 	"saw": [1, 3, 6.0, 12.0, 40.0, 150.0],
 	"crow": [1, 4, 3.0, 9.0, 30.0, 140.0],
@@ -46,8 +50,27 @@ var _state := {}               # вид → {"next": когда следующи
 var _last_hour := -1
 
 
+# ===============================================================
+# ИЗМЕНЕНО 24.12, 21:20 (Никита: «на базе звуки проезжающих машин, ветра; когда приближаю к базе — ветер утихает,
+#   слышны люди, машины, генераторы; птиц лучше слышно, когда отдаляю»).
+# ДВА ВИДА ЗВУКОВ:
+#   1) «Плоские» (AudioStreamPlayer) — ветер, птицы, машины на хайвее. Их громкость мы считаем САМИ
+#      от зума камеры: zoom_k = 0 (камера вплотную) … 1 (максимально далеко).
+#      Ветер и птицы: чем дальше камера (выше над базой), тем громче. Машины на хайвее — тоже.
+#   2) «Объёмные» (AudioStreamPlayer3D) — звук ПРИВЯЗАН к месту: мотор грузовика и танка, винт вертолёта,
+#      генератор у электростанции, голоса людей на площади. Godot сам делает их громче, когда камера
+#      (она же «уши» — слушатель) подъезжает ближе, и тише, когда отъезжает. Поэтому при приближении
+#      ветер стихает (наш расчёт), а мотор/генератор/люди становятся слышнее (расстояние) — само собой.
+# Все звуки базы замолкают, когда вкладка базы закрыта (castle невидим).
+# ===============================================================
+var _life: Array = []          # [{player: AudioStreamPlayer3D, node: Node3D (за кем следить) или null, kind}]
+var _gen: AudioStreamPlayer3D
+var _crowd: AudioStreamPlayer3D
+var _zoom_k := 0.5
+
+
 func _ready() -> void:
-	_day = _loop("amb_day", -16.0)
+	_day = _loop("wind_loop", -16.0)   # ИЗМЕНЕНО 24.12, 21:20: новый ветер с порывами (make_sfx.py) вместо amb_day
 	_night = _loop("amb_night", -40.0)
 	_fire = _loop("fire_loop", -60.0)
 	for k in 4:
@@ -55,6 +78,7 @@ func _ready() -> void:
 		add_child(p)
 		_pool.append(p)
 	_last_hour = Time.get_time_dict_from_system().hour
+	_attach_3d.call_deferred()
 	for kind in SPELLS:                                   # в начале все «молчат» случайное время
 		_state[kind] = {"next": randf_range(2.0, SPELLS[kind][5] * 0.5), "left": 0}
 
@@ -70,13 +94,66 @@ func _loop(name: String, db: float) -> AudioStreamPlayer:
 	return p
 
 
+# Объёмный звук-петля, привязанный к узлу parent (едет вместе с ним).
+#   unit_size — на каком расстоянии звук звучит «как есть» (дальше — тише по закону 1/расстояние);
+#   max_distance — дальше этого совсем не слышно.
+func _loop3d(name: String, parent: Node3D, db: float, unit: float, pitch: float = 1.0) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = load(DIR + name + ".wav")
+	p.volume_db = db
+	p.unit_size = unit
+	p.max_distance = 160.0
+	p.pitch_scale = pitch
+	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	parent.add_child(p)
+	p.finished.connect(p.play)
+	p.play()
+	return p
+
+
+# Привязать объёмные звуки к машинам и зданиям — после того как база построена (call_deferred).
+func _attach_3d() -> void:
+	var op = castle.get("_outpost")
+	if op:
+		for spec in [["_truck", "engine_loop", -4.0, 9.0, 1.0], ["_tank", "engine_loop", -2.0, 10.0, 0.75],
+				["_ptank", "engine_loop", -4.0, 10.0, 0.8], ["_heli", "heli_loop", 0.0, 16.0, 1.0]]:
+			var n = op.get(spec[0])
+			if n is Node3D:
+				_life.append({"player": _loop3d(spec[1], n, spec[2], spec[3], spec[4]), "node": n})
+	# голоса и лязг на площади (днём), генератор — у электростанции (если построена)
+	var plaza := Node3D.new()
+	castle.add_child(plaza)
+	plaza.position = castle.PLAZA_CENTER + Vector3(0, 1.5, 0)
+	_crowd = _loop3d("crowd_bits", plaza, -6.0, 12.0)
+	var gen_spot := Node3D.new()
+	castle.add_child(gen_spot)
+	gen_spot.position = castle.PLOTS["power"] + Vector3(0, 1.0, 0)
+	_gen = _loop3d("generator_loop", gen_spot, -8.0, 7.0)
+
+
 func _process(delta: float) -> void:
 	if castle == null:
 		return
+	# база закрыта (другая вкладка) — вся база молчит
+	var on := castle.is_visible_in_tree()
+	for p in [_day, _night, _fire]:
+		p.stream_paused = not on
+	for l in _life:
+		l.player.stream_paused = not on or not (is_instance_valid(l.node) and l.node.is_visible_in_tree())
+	if _crowd:
+		_crowd.stream_paused = not on
+		_gen.stream_paused = not on or Profile.building_level("power") <= 0
+	if not on:
+		return
+	# 0..1: насколько камера отъехала (ZOOM_MIN … ZOOM_MAX)
+	_zoom_k = clampf(inverse_lerp(castle.ZOOM_MIN, castle.ZOOM_MAX, castle._cam_zoom), 0.0, 1.0)
 	var night: float = castle.night
 	# 1) фон: громкость в децибелах. linear_to_db(0) = −∞ (тишина), поэтому ограничиваем снизу 0.001
-	_day.volume_db = linear_to_db(maxf(1.0 - night, 0.001)) - 16.0
+	# ИЗМЕНЕНО 24.12, 21:20: ветер — громче, когда камера далеко (−30 дБ вплотную … −12 дБ издалека)
+	_day.volume_db = linear_to_db(maxf(1.0 - night * 0.6, 0.001)) + lerpf(-30.0, -12.0, _zoom_k)
 	_night.volume_db = linear_to_db(maxf(night, 0.001)) - 15.0
+	if _crowd:
+		_crowd.volume_db = linear_to_db(maxf(1.0 - night, 0.001)) - 6.0   # ночью люди спят
 	var foundry := Profile.building_level("foundry") > 0
 	_fire.volume_db = -26.0 if foundry else -80.0
 	# 2) случайные события: у каждого вида свой таймер и свои серии/молчания
@@ -119,13 +196,22 @@ func _allowed(kind: String, night: float) -> bool:
 			return night >= 0.6                     # ночь
 		"zap":
 			return built.call("power")              # станция работает круглые сутки
+		"car":
+			return true                             # хайвей шумит и днём, и ночью
 	return false
 
 
 func _play(kind: String) -> void:
 	var names: Array = SFX[kind]
-	var vol := {"hammer": -18.0, "saw": -22.0, "bird": -16.0, "crow": -15.0, "owl": -14.0, "steam": -22.0, "zap": -26.0}
-	_play_file(names.pick_random(), vol.get(kind, -18.0) + randf_range(-3.0, 1.0))
+	var vol := {"hammer": -18.0, "saw": -22.0, "bird": -16.0, "crow": -15.0, "owl": -14.0, "steam": -22.0, "zap": -26.0, "car": -20.0}
+	var db: float = vol.get(kind, -18.0) + randf_range(-3.0, 1.0)
+	# ИЗМЕНЕНО 24.12, 21:20: птицы, вороны, совы и машины на хайвее — громче, когда камера далеко
+	#   (птицы «над» базой и за стеной, хайвей далеко), а кузнец, пила, электростанция — когда близко.
+	if kind in ["bird", "crow", "owl", "car"]:
+		db += lerpf(-12.0, 2.0, _zoom_k)
+	else:
+		db += lerpf(4.0, -8.0, _zoom_k)
+	_play_file(names.pick_random(), db)
 
 
 func _play_file(name: String, db: float) -> void:

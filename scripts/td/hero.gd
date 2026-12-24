@@ -769,7 +769,10 @@ func _set_flak_pitch(elev: float) -> void:
 # ИЗМЕНЕНО 24.12, 00:45 (Никита: «скорость ядра пушки +30%»): было 10 м/с, стало 13 м/с.
 #   Скорость — горизонтальная; время полёта = расстояние / скорость (shot.gd), поэтому ядро долетает
 #   на ~23% быстрее (1 / 1.3) и реже промахивается по бегущим зомби. Действует и на выстрел пальцем.
-const CANNON_SHELL_SPEED := 15.6   # ИЗМЕНЕНО 24.12, 00:55 (Никита: «ещё +20%»): 13 × 1.2 = 15.6 м/с (от исходных 10 — в 1.56 раза)
+# ИЗМЕНЕНО 24.12, 20:30 (Никита: «снаряд вместо ядра, в 2 раза быстрее»): 15.6 → 31.2 м/с; дуга ниже
+#   (CANNON_ARC 0.1 вместо 0.22 — быстрый снаряд летит почти прямо, а не «навесом», как чугунное ядро).
+const CANNON_ARC := 0.1
+const CANNON_SHELL_SPEED := 31.2   # было   # ИЗМЕНЕНО 24.12, 00:55 (Никита: «ещё +20%»): 13 × 1.2 = 15.6 м/с (от исходных 10 — в 1.56 раза)
 
 func _fire_cannon(target: Node3D) -> void:
 	Effects.play_sound("cannon")  # ИЗМЕНЕНО: звук выстрела
@@ -784,6 +787,8 @@ func _fire_cannon(target: Node3D) -> void:
 		ground.y = 0.0
 		shot.target_point = _miss_point(ground, 1.5, 3.0)
 		shot.miss = true
+	shot.shell = true                 # ИЗМЕНЕНО 24.12, 20:30: снаряд, а не ядро
+	shot.arc_factor = CANNON_ARC
 	shot.source = _src()  # ИЗМЕНЕНО 05:50: «gun:<башня>» — урон от пушечной башни + какой именно (цвет цифры урона)
 	shot.explosive = upgrades.has("explosive")
 	shot.incendiary = upgrades.has("incendiary")
@@ -825,6 +830,8 @@ func _fire_cannon_at_point(point: Vector3) -> void:
 	var radius := 0.22 * sqrt(damage_mult)
 	var shot = Effects.shot(world, _muzzle.global_position, null, get_damage(), Color(0.18, 0.18, 0.2), CANNON_SHELL_SPEED, radius)
 	shot.target_point = point
+	shot.shell = true                 # ИЗМЕНЕНО 24.12, 20:30
+	shot.arc_factor = CANNON_ARC
 	shot.source = _src()
 	shot.explosive = upgrades.has("explosive")
 	shot.incendiary = upgrades.has("incendiary")
