@@ -15,11 +15,19 @@ signal pressed
 var _open := 0.0          # 0 — крышка закрыта … 1 — откинута
 var _push := 0.0          # 0 — кнопка поднята … 1 — вдавлена
 var _busy := false
+# ИЗМЕНЕНО 24.12, 23:55 (Никита: «запроси у ChatGPT картинки этой кнопки» — задание 4, часть A):
+#   если в assets/ui/ лежат 3 кадра от ChatGPT — рисуем ими (закрыта / открыта / вдавлена),
+#   если их ещё нет — рисуем кнопку кодом, как сейчас.
+var _frames := {}
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(64, 64)
+	for f in ["closed", "open", "pressed"]:
+		var path := "res://assets/ui/ui_red_button_%s.png" % f
+		if ResourceLoader.exists(path):
+			_frames[f] = load(path)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -44,6 +52,11 @@ func _press() -> void:
 
 
 func _draw() -> void:
+	if _frames.size() == 3:
+		# кадр по состоянию: вдавлена → pressed, крышка открыта больше чем наполовину → open, иначе closed
+		var key := "pressed" if _push > 0.5 else ("open" if _open > 0.5 else "closed")
+		draw_texture_rect(_frames[key], Rect2(Vector2.ZERO, size), false)
+		return
 	var s := minf(size.x, size.y)
 	var c := size / 2.0
 	# пластина: тёмная сталь с фаской и 4 винтами по углам
