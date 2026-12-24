@@ -1072,6 +1072,8 @@ func _spawn_wanderer(area: Rect2, k: int) -> void:
 	add_child(root)
 	for mi in body.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# ИЗМЕНЕНО 24.12, 18:55: пятно-тень под бродячим зомби (настоящая тень от скелетной модели — дорого)
+	root.add_child(preload("res://scripts/td/blob_shadow.gd").make(Vector2(1.0, 1.0), 0.45))
 	var anim := body.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if anim:
 		var walk := "walk" if anim.has_animation("walk") else anim.get_animation_list()[0]

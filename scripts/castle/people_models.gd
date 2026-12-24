@@ -20,6 +20,7 @@ const SCENES := {
 }
 
 static var _ember_mat: StandardMaterial3D
+const BlobShadow = preload("res://scripts/td/blob_shadow.gd")
 
 
 # make(kind) — создаёт человека и возвращает словарь:
@@ -47,6 +48,10 @@ static func make(kind: String) -> Dictionary:
 	# тени от людей не нужны: каждая тень = ещё одна отрисовка на человека, а на телефоне это дорого
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# ИЗМЕНЕНО 24.12, 18:50 (Никита: «добавь тени»): мягкое пятно-тень под ногами. Настоящая тень от солнца
+	#   стоила бы человеку ещё 3 отрисовки (тело + ноги в «карту теней»), пятно — 1 и есть даже на «Низкой».
+	#   Без него люди будто парят над землёй.
+	node.add_child(BlobShadow.make(Vector2(0.9, 0.9), 0.45))
 	return {"node": node, "legs": legs, "box": box, "ember": ember}
 
 

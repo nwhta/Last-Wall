@@ -197,7 +197,9 @@ func _update_day_night() -> void:
 	var horizon := Color(0.58, 0.6, 0.62).lerp(Color(0.09, 0.1, 0.14), night)
 	_sky_mat.sky_horizon_color = horizon.lerp(Color(0.62, 0.42, 0.3), dusk * 0.6)
 	_env.fog_light_color = Color(0.4, 0.43, 0.47).lerp(Color(0.08, 0.09, 0.13), night).lerp(Color(0.45, 0.36, 0.32), dusk * 0.4)
-	_env.fog_density = lerpf(0.0022, 0.0034, maxf(night, dusk * 0.6))
+	# ИЗМЕНЕНО 24.12, 18:00: туман теперь «по глубине» — здесь это МАКСИМАЛЬНАЯ плотность вдали (0…1),
+	#   а не скорость роста: днём 0.8, ночью/на закате гуще — 0.95.
+	_env.fog_density = lerpf(0.8, 0.95, maxf(night, dusk * 0.6))
 	# ИЗМЕНЕНО 24.12, 02:45: «земля» неба у горизонта = цвет тумана — там, где кончается земля, небо продолжает
 	#   её тем же цветом, шва и черноты нет.
 	# ИЗМЕНЕНО 24.12, 03:50 (Никита: «ночью туман в форпосте»): «высотный» туман — у самой земли гуще,
@@ -213,9 +215,9 @@ func _update_day_night() -> void:
 	#   прожектора»): ночью общий свет почти гаснет (заливка 0.3 → 0.06, луна 0.18 → 0.05). Всё, что вне
 	#   световых конусов, тонет в темноте; настоящие SpotLight прожекторов и OmniLight фонарей
 	#   (castle_outpost.gd) выхватывают куски базы — и зомби за стеной, если на них попал луч.
-	_env.ambient_light_energy = lerpf(0.3, 0.06, dark)
+	_env.ambient_light_energy = lerpf(0.26, 0.06, dark)   # ИЗМЕНЕНО 24.12, 18:00: днём 0.3 → 0.26 (тени глубже)
 	_sun.light_color = Color(0.92, 0.92, 0.9).lerp(Color(1.0, 0.68, 0.45), dusk).lerp(Color(0.55, 0.62, 0.85), night)
-	_sun.light_energy = lerpf(1.15, 0.05, dark)           # ИЗМЕНЕНО 24.12, 05:25: ночью — почти темно (см. выше)
+	_sun.light_energy = lerpf(1.45, 0.05, dark)           # ИЗМЕНЕНО 24.12, 18:00: днём 1.15 → 1.45 — объём и контраст           # ИЗМЕНЕНО 24.12, 05:25: ночью — почти темно (см. выше)
 	_set_glow(dark)                                       # ИЗМЕНЕНО 24.12, 05:25: окна и лампы светятся только ночью
 	_sun.rotation_degrees.x = lerpf(-24.0, -44.0, clampf(absf(sun_h), 0.0, 1.0))   # ИЗМЕНЕНО 24.12, 00:30: солнце ниже (было до −58°) — тени длиннее и заметнее сверху
 
@@ -347,24 +349,27 @@ func _build_environment() -> void:
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.fog_enabled = true
 	env.fog_light_color = Color(0.34, 0.33, 0.4)      # сиреневато-серая дымка (тёмная — не «засвечивает»)
 	env.fog_sky_affect = 0.3
-	env.fog_density = 0.0028
+	# ИЗМЕНЕНО 24.12, 18:00: туман по глубине (Look): база и ближние руины чистые (до 70 м — ноль),
+	#   к 420 м дымка до 85% — горы и хайвей тонут, как раньше. Плотность ниже меняет _update_day_night.
+	Look.apply(env, 70.0, 420.0, 0.85, 1.12, 1.12, 1.05)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.62, 0.6, 0.7)   # тени — прохладные, но не синие
 	env.ambient_light_energy = 0.5
 	env.glow_enabled = true                           # светящиеся окна/фонари/эфир «расплываются»
 	env.glow_intensity = 0.9
 	env.glow_hdr_threshold = 0.9
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
 	_env = env            # ИЗМЕНЕНО 06:40: для смены дня и ночи
 	_sky_mat = sky_mat
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-28, 40, 0)        # низкое вечернее солнце — длинные тени
+	# ИЗМЕНЕНО 24.12, 18:40 (Никита: «где добавить тени»): поворот солнца 40° → −60°. Раньше свет шёл
+	#   «от камеры вдаль», и тень каждого здания пряталась за самим зданием — сверху её не было видно.
+	#   Теперь свет слева-спереди: тени падают ВПРАВО и чуть вдаль — у каждого дома, вышки, танка видна тень.
+	sun.rotation_degrees = Vector3(-28, -60, 0)       # низкое солнце — длинные тени (свет слева-спереди: фасады освещены)
 	sun.light_color = Color(1.0, 0.76, 0.56)          # закатное солнце (не слишком оранжевое — трава остаётся зелёной)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
@@ -2372,6 +2377,7 @@ func _merge_buildings() -> void:
 	MeshMerge.merge_static(holder)
 	_bmerged = holder
 	print("Здания: склеено ", count, " мешей")
+	Look.add_normals(self)     # ИЗМЕНЕНО 24.12, 19:10: рельеф всем текстурам базы (новые материалы после стройки — тоже)
 
 
 func _under_live(n: Node, live: Dictionary) -> bool:

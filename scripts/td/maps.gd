@@ -27,8 +27,10 @@ const ORDER := ["forest", "caves", "snow", "swamp"]
 # ground_tex — текстура земли от ChatGPT (кладётся трипланарно, плитка ground_tile метров).
 # Свет холоднее и серее, чем в фэнтези-версии: пасмурный вечер после конца света.
 const MAPS := {
-	"forest": {"name": "Dark Forest", "ground": Color(0.62, 0.58, 0.5), "sky": Color(0.2, 0.22, 0.24),
-		"ambient": Color(0.5, 0.55, 0.62), "sun": Color(0.95, 0.85, 0.72), "fog": Color(0.3, 0.32, 0.34), "fog_density": 0.006,
+	# ИЗМЕНЕНО 24.12, 19:20: когда солнце наконец засветило сверху, земля стала «апельсиновой» — тёплое
+	#   солнце × охристая текстура. Солнце нейтральнее, земля чуть серее (пыльный пригород, а не пустыня).
+	"forest": {"name": "Dark Forest", "ground": Color(0.56, 0.55, 0.5), "sky": Color(0.2, 0.22, 0.24),
+		"ambient": Color(0.5, 0.55, 0.62), "sun": Color(0.95, 0.92, 0.86), "fog": Color(0.3, 0.32, 0.34), "fog_density": 0.006,
 		"spawn": "wide", "slow": 1.0, "edge_z": -33.0, "ground_tex": "tex_ground_dry", "ground_tile": 5.0},
 	"caves": {"name": "Stone Caves", "ground": Color(0.6, 0.58, 0.55), "sky": Color(0.18, 0.18, 0.2),
 		"ambient": Color(0.55, 0.58, 0.66), "sun": Color(0.95, 0.85, 0.7), "fog": Color(0.25, 0.26, 0.3), "fog_density": 0.006,
@@ -87,19 +89,30 @@ static func _setup_light(game: Node3D, map: Dictionary) -> void:
 		#   «земля → фон» не видна — кажется, что земля уходит за горизонт.
 		env.background_color = map.fog
 		env.ambient_light_color = map.ambient
-		env.ambient_light_energy = 0.65
-		env.fog_enabled = true                       # ИЗМЕНЕНО (20:51): дымка — дальний лес тонет в тумане
+		# ИЗМЕНЕНО 24.12, 18:30 (Никита: «туманка, пластиково»): заливка 0.65 → 0.55 (солнце светило снизу — см. ниже),
+		#   теперь тени темнее освещённых мест — появился объём.
+		env.ambient_light_energy = 0.55   # ИЗМЕНЕНО 18:30: тени не «чёрные дыры»
 		env.fog_light_color = map.fog
-		env.fog_density = map.fog_density
 		env.glow_enabled = true                      # вспышки выстрелов, огонь, эфир «светятся»
 		env.glow_intensity = 0.8
 		env.glow_hdr_threshold = 0.9
-		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		# ИЗМЕНЕНО 24.12, 18:00: общий вид (Look): туман только ДАЛЬШЕ 40 м (поле боя чистое), к 150 м —
+		#   полностью цвет фона (край земли не виден); AgX + контраст + насыщенность. map.fog_density больше не нужен.
+		Look.apply(env, 45.0, 160.0, 1.0, 1.1, 1.0, 1.0)
 		env_node.environment = env
 	var sun := game.get_node_or_null("Sun") as DirectionalLight3D
 	if sun:
 		sun.light_color = map.sun
-		sun.light_energy = 1.0
+		sun.light_energy = 1.2    # ИЗМЕНЕНО 24.12, 18:30 (солнце теперь светит сверху — сильнее не нужно)
+		# ИЗМЕНЕНО 24.12, 18:20 — ГЛАВНЫЙ БАГ «мутной» картинки боя: солнце из main.tscn светило СНИЗУ ВВЕРХ
+		#   (направление y = +0.67). Земля, стены и зомби не получали солнечного света вообще — только слабую
+		#   заливку, поэтому всё было тёмным и плоским, а теней почти не было.
+		#   Теперь задаём направление явно: Basis.looking_at(dir) поворачивает свет так, что его −Z («куда светит»)
+		#   смотрит вдоль dir. dir: вниз (y −0.75), чуть влево (x −0.35) и к камере (z +0.55) —
+		#   ИЗМЕНЕНО 18:30: свет СБОКУ-СПЕРЕДИ (x −0.6, z −0.3): фасады домов, обращённые к камере, освещены,
+		#   а тени падают влево и чуть вверх — длинные, хорошо видны сверху.
+		var dir := Vector3(-0.6, -0.72, -0.3).normalized()
+		sun.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP), sun.global_position)
 
 
 # --- Земля: основной цвет + пятна чуть светлее/темнее, чтобы не было «одной краски» ---
@@ -443,7 +456,8 @@ static func _build_suburb(game: Node3D, map: Dictionary, rng: RandomNumberGenera
 			if absf(x) > 4.5 or row == 1:   # в первом ряду — проезд для дороги
 				_add_house(game, Vector3(x, 0, map.edge_z - 2.0 - row * 7.0), rng, 0.85 - row * 0.25)
 			x += rng.randf_range(6.0, 8.0)
-	_dark_band(game, map.edge_z - 10.0, Color(0.05, 0.05, 0.05))
+	# ИЗМЕНЕНО 24.12, 19:25: чёрную полосу за домами убрал — земля теперь бесконечная, край прятать не нужно,
+	#   а с чистым ближним туманом полоса стала видна как чёрная дыра за домами.
 
 
 # Материал с картинкой. Трипланарно в мировых координатах: картинка «ложится» на любую форму

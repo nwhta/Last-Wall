@@ -42,6 +42,7 @@ func _ready() -> void:
 	_build_corpses()
 	_build_wall_soldiers()
 	_build_casings()
+	Look.add_normals(_world)   # ИЗМЕНЕНО 24.12, 19:10: рельеф стене, воротам, земле и домам (look.gd)
 	_cam = Camera3D.new()
 	_cam.fov = 52.0
 	_vp.add_child(_cam)
@@ -97,11 +98,10 @@ func _build_env() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.45, 0.42, 0.42)
-	env.ambient_light_energy = 0.6
-	env.fog_enabled = true
+	env.ambient_light_energy = 0.45   # ИЗМЕНЕНО 24.12, 18:00: 0.6 → 0.45, тени глубже
 	env.fog_light_color = Color(0.45, 0.55, 0.7)
-	env.fog_density = 0.006     # ИЗМЕНЕНО 05:50: реже — город за стеной видно
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# ИЗМЕНЕНО 24.12, 18:00: общий вид (Look): у стены и трупов дымки нет вовсе, город вдали — в лёгкой (до 60%)
+	Look.apply(env, 25.0, 160.0, 0.6, 1.12, 1.12, 1.0)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_world.add_child(we)

@@ -1688,6 +1688,8 @@ func _update_wall_cracks(ratio: float) -> void:
 func _merge_static() -> void:
 	var total: int = preload("res://scripts/castle/mesh_merge.gd").merge_top(self)
 	print("Бой: склеено неподвижных деталей: ", total)
+	# ИЗМЕНЕНО 24.12, 19:10: рельеф (карты нормалей) всем материалам с текстурами — см. look.gd
+	print("Бой: рельеф у материалов: ", Look.add_normals(self))
 
 
 # ===============================================================
