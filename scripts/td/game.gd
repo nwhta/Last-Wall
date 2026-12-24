@@ -1205,7 +1205,8 @@ func _build_ui() -> void:
 	options.z_index = 100
 	var topbar := GameMenu.top_bar(func(): options.visible = true)
 	ui.add_child(topbar.root)
-	wave_label = _make_label(tr("GET READY"), 15)   # ИЗМЕНЕНО 04:35: 17 → 15 (шестерёнка в углу забрала место)   # ИЗМЕНЕНО (02:25)
+	# ИЗМЕНЕНО 24.12, 22:10 (Никита: «Приготовься можно убрать»): сразу номер волны — «ВОЛНА 1 / 8»
+	wave_label = _make_label(tr("WAVE %d / %d") % [maxi(wave, 1), MAP_WAVES], 15)   # ИЗМЕНЕНО 04:35: 17 → 15 (шестерёнка в углу забрала место)   # ИЗМЕНЕНО (02:25)
 	wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wave_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.55))
 	wave_label.add_theme_constant_override("outline_size", 5)
@@ -1218,7 +1219,7 @@ func _build_ui() -> void:
 	map_label.add_theme_constant_override("outline_size", 5)
 	map_label.clip_text = true
 	map_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	topbar.slot3.add_child(_clip_plate(map_label))
+	topbar.slot3.add_child(_clip_plate(map_label, false))   # ИЗМЕНЕНО 24.12, 22:10 (Никита): над «Мёртвым пригородом» жёлтых клипс нет
 	# ИЗМЕНЕНО 24.12, 02:50: при высокой угрозе верхняя панель «побита»: царапины, кровь, дырки от пуль
 	var dmg = HudDamage.new()
 	_hud_damage = dmg
@@ -1973,7 +1974,8 @@ func _announce_enemy(kind: String) -> void:
 #   сверху — две латунные КЛИПСЫ: прямоугольная скоба, заходящая на табличку, и болт-заклёпка в ней.
 #   Клипсы — дети таблички, но рисуются чуть выше её края (position.y < 0) — будто прижимают к панели.
 # ===============================================================
-func _clip_plate(content: Control) -> Control:
+# ИЗМЕНЕНО 24.12, 22:10: clips = false — табличка без двух жёлтых клипс сверху
+func _clip_plate(content: Control, clips: bool = true) -> Control:
 	var plate := PanelContainer.new()
 	plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	plate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -2004,7 +2006,7 @@ func _clip_plate(content: Control) -> Control:
 	marks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	marks.level = maxf(Profile.threat / 100.0, 0.3)
 	_plate_marks.append(marks)
-	for side in [0.0, 1.0]:
+	for side in ([0.0, 1.0] if clips else []):
 		var clip := Panel.new()
 		var cs := StyleBoxFlat.new()
 		cs.bg_color = Color(0.7, 0.56, 0.28)

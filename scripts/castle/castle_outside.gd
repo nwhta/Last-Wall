@@ -460,6 +460,7 @@ func _build_wasteland() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261223
 	var dead := _mat(Color(0.25, 0.21, 0.18))
+	var trees: Array = []        # ИЗМЕНЕНО 24.12, 22:45: деревья копим и ставим одним разом (TreeSprites)
 	for k in 70:
 		var ang := rng.randf() * TAU
 		var dist := rng.randf_range(38.0, 100.0)
@@ -477,7 +478,21 @@ func _build_wasteland() -> void:
 		elif roll < 0.85:
 			Maps._add_barrel(self, p, rng, rng.randf() < 0.2)
 		else:
-			Maps._add_dead_tree(self, p, rng.randf_range(0.9, 1.4), dead, rng)
+			trees.append([p, ["tree_dead_oak", "tree_burnt", "tree_dead_pine"][rng.randi() % 3]])
+	# ИЗМЕНЕНО 24.12, 22:45 (ChatGPT, задание 3): деревья и кусты-картинки вокруг базы вместо брусковых
+	#   «мёртвых деревьев» — ещё ~60 штук кольцом 40–120 м. Ближе к базе — сухие кусты и мёртвые деревья
+	#   (здесь воевали), дальше — живые дубы, берёзы, тополя, сосны (природа берёт своё).
+	for k in 70:
+		var ang2 := rng.randf() * TAU
+		var dist2 := rng.randf_range(40.0, 120.0)
+		var q := castle_center + Vector3(cos(ang2) * dist2, 0, sin(ang2) * dist2)
+		q.y = 0.0
+		if not _free(q, 3.0):
+			continue
+		var pool: Array = ["bush_dry", "tree_dead_oak", "tree_half_dead", "bush_green", "tree_burnt"] if dist2 < 70.0 \
+			else ["tree_oak_green", "tree_birch", "tree_poplar", "tree_pine", "tree_half_dead", "bush_green"]
+		trees.append([q, pool[rng.randi() % pool.size()]])
+	TreeSprites.scatter(self, trees, rng)
 
 
 # ---------------------------------------------------------------
@@ -486,6 +501,7 @@ func _build_wasteland() -> void:
 # там камера почти не смотрит, а пучки всё равно бы считались.
 # ---------------------------------------------------------------
 const GrassField = preload("res://scripts/castle/grass_field.gd")
+const TreeSprites = preload("res://scripts/td/tree_sprites.gd")   # ИЗМЕНЕНО 24.12, 22:45
 
 func _grass_ok(p: Vector3) -> bool:
 	var r := p - castle_center

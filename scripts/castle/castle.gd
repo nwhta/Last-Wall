@@ -2115,7 +2115,7 @@ func _build_plaza() -> void:
 	#   ПЛАЦ: бетонная площадка, по центру флагшток с флагом на бетонном постаменте, по краю жёлтая
 	#   разметка. Вокруг плаца — кольцевая дорога, по ней патрулирует танк (castle_outpost.gd).
 	var disc := _cyl(PLAZA_R, PLAZA_R, 0.08, PLAZA_CENTER + Vector3(0, 0.04, 0), Color.WHITE, 40)
-	disc.material_override = Maps._tex("tex_op_concrete", 4.0, Color(0.6, 0.6, 0.58))   # бетон плаца темнее стен — не «светится»
+	disc.material_override = Maps._tex("t3_concrete_slabs", 4.0, Color(0.68, 0.68, 0.66))   # ИЗМЕНЕНО 24.12, 22:55: бетонные плиты со швами (ChatGPT)   # бетон плаца темнее стен — не «светится»
 	var base := _box(Vector3(1.6, 0.5, 1.6), PLAZA_CENTER + Vector3(0, 0.33, 0), Color.WHITE)
 	base.material_override = ModelTex._material("Concrete")
 	_cyl(0.08, 0.06, 9.0, PLAZA_CENTER + Vector3(0, 5.0, 0), Color(0.55, 0.56, 0.58), 8)          # флагшток
@@ -2220,7 +2220,7 @@ const RING_R := 9.2
 
 func _asphalt(points: Array, width: float) -> void:
 	var road := TexLib.ribbon(points, width, "path_dirt", 4.0, 0.05)
-	road.material_override = Maps._tex("tex_op_asphalt", 5.0, Color(0.62, 0.6, 0.56))   # тёплый серый: синеватый асфальт ChatGPT приглушён
+	road.material_override = Maps._tex("t3_asphalt_old", 5.0, Color(0.7, 0.68, 0.64))   # ИЗМЕНЕНО 24.12, 22:55: асфальт от ChatGPT (задание 3)   # тёплый серый: синеватый асфальт ChatGPT приглушён
 	add_child(road)
 
 

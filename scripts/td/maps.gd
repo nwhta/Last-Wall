@@ -32,7 +32,7 @@ const MAPS := {
 	#   солнце × охристая текстура. Солнце нейтральнее, земля чуть серее (пыльный пригород, а не пустыня).
 	"forest": {"name": "Dark Forest", "ground": Color(0.56, 0.55, 0.5), "sky": Color(0.2, 0.22, 0.24),
 		"ambient": Color(0.5, 0.55, 0.62), "sun": Color(0.95, 0.92, 0.86), "fog": Color(0.3, 0.32, 0.34), "fog_density": 0.006,
-		"spawn": "wide", "slow": 1.0, "edge_z": -33.0, "ground_tex": "tex_ground_dry", "ground_tile": 5.0},
+		"spawn": "wide", "slow": 1.0, "edge_z": -33.0, "ground_tex": "t3_ground_dry_dirt", "ground_tile": 6.0},   # ИЗМЕНЕНО 24.12, 22:55: земля от ChatGPT (задание 3)
 	"caves": {"name": "Stone Caves", "ground": Color(0.6, 0.58, 0.55), "sky": Color(0.18, 0.18, 0.2),
 		"ambient": Color(0.55, 0.58, 0.66), "sun": Color(0.95, 0.85, 0.7), "fog": Color(0.25, 0.26, 0.3), "fog_density": 0.006,
 		"spawn": "cave", "slow": 1.0, "edge_z": -33.0, "ground_tex": "tex_gravel", "ground_tile": 3.0},
@@ -445,9 +445,18 @@ static func _build_suburb(game: Node3D, map: Dictionary, rng: RandomNumberGenera
 	for k in 10:
 		_add_barrel(game, Vector3((-1 if k % 2 else 1) * rng.randf_range(7.0, 13.5), 0, rng.randf_range(-30, -2)), rng, false)
 	# столбы вдоль дороги, некоторые накренились
-	for k in 5:
-		for side in [-1.0, 1.0]:
-			_add_pole(game, Vector3(side * 4.2, 0, -6.0 - k * 6.0), rng)
+	# ИЗМЕНЕНО 24.12, 23:20 (ChatGPT, задание 3, часть B): столбы — 3D-модели (деревянные; каждый 4-й — бетонный
+	#   с трансформатором), между соседними на одной стороне — провисшие провода (некоторые оборваны).
+	for side in [-1.0, 1.0]:
+		var line: Array = []
+		for k in 5:
+			line.append(_add_pole(game, Vector3(side * 4.2, 0, -6.0 - k * 6.0), rng, k == 2))
+		_add_wires(game, line, rng)
+	# трансформаторная будка у домов и два сломанных фонаря у стены
+	_add_prop(game, "pr_substation", Vector3(-10.5, 0, -24.0), 0.25, Vector2(2.2, 1.8))
+	_add_prop(game, "pr_substation", Vector3(11.0, 0, -12.0), -0.4, Vector2(2.2, 1.8))
+	_add_prop(game, "pr_street_lamp", Vector3(-5.6, 0, -2.5), PI, Vector2(0.5, 0.5))
+	_add_prop(game, "pr_street_lamp", Vector3(5.6, 0, -2.0), 0.0, Vector2(0.5, 0.5))
 	# пятна крови на асфальте
 	for k in 6:
 		_ground_decal(game, "decal_blood_dark", Vector3(rng.randf_range(-3, 3), 0.05, rng.randf_range(-28, -4)), rng.randf_range(1.2, 2.2), rng)
@@ -458,9 +467,37 @@ static func _build_suburb(game: Node3D, map: Dictionary, rng: RandomNumberGenera
 			if absf(x) > 4.5 or row == 1:   # в первом ряду — проезд для дороги
 				_add_house(game, Vector3(x, 0, map.edge_z - 2.0 - row * 7.0), rng, 0.85 - row * 0.25, row == 0)
 			x += rng.randf_range(6.0, 8.0)
+	_suburb_trees(game, rng)    # ИЗМЕНЕНО 24.12, 22:45: деревья и кусты от ChatGPT (tree_sprites.gd)
 	_ground_detail(game, rng)   # ИЗМЕНЕНО 24.12, 20:50: земля «прорисована»: грязь, лужи, сено, копоть, трещины
 	# ИЗМЕНЕНО 24.12, 19:25: чёрную полосу за домами убрал — земля теперь бесконечная, край прятать не нужно,
 	#   а с чистым ближним туманом полоса стала видна как чёрная дыра за домами.
+
+
+# ИЗМЕНЕНО 24.12, 22:45 (ChatGPT, задание 3, часть A): деревья и кусты по краям поля боя и за домами.
+#   На поле (|x| < 10) деревьев нет — не закрывают зомби; не ставим внутрь домов (Blockers.push_out).
+#   Ближе к стене — сухие кусты и мёртвые/горелые деревья, дальше и за домами — живые.
+const TreeSprites = preload("res://scripts/td/tree_sprites.gd")
+
+static func _suburb_trees(game: Node3D, rng: RandomNumberGenerator) -> void:
+	var items: Array = []
+	var tries := 0
+	while items.size() < 46 and tries < 400:
+		tries += 1
+		var side := -1.0 if rng.randf() < 0.5 else 1.0
+		var p := Vector3(side * rng.randf_range(11.0, 30.0), 0, rng.randf_range(-55.0, 6.0))
+		if Blockers.push_out(Vector2(p.x, p.z), 1.5) != Vector2.ZERO:
+			continue
+		var near := p.z > -25.0 and absf(p.x) < 18.0
+		var pool: Array = ["bush_dry", "bush_green", "tree_dead_oak", "tree_burnt", "tree_half_dead"] if near \
+			else ["tree_oak_green", "tree_birch", "tree_poplar", "tree_pine", "tree_dead_pine", "tree_half_dead", "bush_green"]
+		items.append([p, pool[rng.randi() % pool.size()]])
+	# пара кустов прямо у обочины поля — живее (низкие, зомби не закрывают)
+	for k in 8:
+		var side2 := -1.0 if k % 2 == 0 else 1.0
+		var q := Vector3(side2 * rng.randf_range(9.6, 11.0), 0, rng.randf_range(-28.0, -4.0))
+		if Blockers.push_out(Vector2(q.x, q.z), 1.0) == Vector2.ZERO:
+			items.append([q, "bush_dry" if rng.randf() < 0.5 else "bush_green"])
+	TreeSprites.scatter(game, items, rng)
 
 
 # ИЗМЕНЕНО 24.12, 20:50 (Никита: «землю прорисовать, не сильно»). Пятна на земле: грязь, лужи, клочья сена,
@@ -469,15 +506,30 @@ static func _build_suburb(game: Node3D, map: Dictionary, rng: RandomNumberGenera
 # Как дёшево: для КАЖДОЙ картинки один MultiMeshInstance3D — все её копии (5–12 штук) рисуются
 #   ОДНОЙ командой. Каждая копия — плоский квадрат со своим поворотом и размером (Transform3D).
 #   Высота у разных картинок чуть разная (0.02…0.05 м), чтобы пятна не мерцали друг сквозь друга.
+# ИЗМЕНЕНО 24.12, 22:55 (ChatGPT, задание 3, часть C): новые пятна — decals/*.png. Путь теперь полный (без .png).
 const DETAIL := [
-	# картинка, сколько, размер от…до (м), где ("side" — обочины, "road" — дорога), прозрачность, высота
-	["gpt_decal_mud_splat", 12, 1.6, 3.4, "side", 0.75, 0.021],
-	["gpt_decal_hay", 10, 1.2, 2.4, "side", 0.7, 0.024],
-	["gpt_decal_puddle_1", 3, 1.4, 2.6, "side", 0.8, 0.027],
-	["gpt_decal_puddle_2", 2, 1.2, 2.0, "road", 0.75, 0.03],
-	["decal_scorch", 5, 1.8, 3.2, "side", 0.55, 0.033],
-	["gpt_decal_crater", 3, 1.6, 2.6, "side", 0.8, 0.036],
-	["gpt_decal_crack_wall", 6, 1.2, 2.2, "road", 0.6, 0.039],
+	["decals/mud_1", 7, 1.8, 3.4, "side", 0.85, 0.021],
+	["decals/mud_2", 6, 1.6, 3.0, "side", 0.85, 0.022],
+	["decals/dry_grass_patch", 6, 1.4, 2.6, "side", 0.75, 0.023],
+	["decals/moss_patch", 4, 1.2, 2.2, "side", 0.8, 0.024],
+	["decals/rubble", 3, 1.4, 2.4, "side", 0.8, 0.025],
+	["decals/debris_paper", 3, 1.2, 2.0, "side", 0.75, 0.026],
+	["decals/crater_small", 3, 2.0, 3.2, "side", 0.95, 0.027],
+	["decals/puddle_1", 3, 1.6, 2.8, "side", 0.85, 0.028],
+	["decals/puddle_oil", 2, 1.4, 2.2, "road", 0.85, 0.029],
+	["decals/puddle_2", 2, 1.2, 2.0, "road", 0.85, 0.030],
+	["decals/pothole_1", 3, 1.2, 1.8, "road", 0.95, 0.031],
+	["decals/pothole_2", 2, 1.0, 1.6, "road", 0.95, 0.032],
+	["decals/asphalt_crack", 6, 1.6, 2.6, "road", 0.8, 0.033],
+	["decals/oil_stain", 3, 1.2, 2.0, "road", 0.8, 0.034],
+	["decals/manhole", 1, 1.1, 1.1, "road", 1.0, 0.035],
+	["decals/glass_shards", 2, 0.9, 1.4, "road", 0.7, 0.036],
+	["decals/mud_tracks", 3, 2.5, 3.5, "side", 0.75, 0.037],
+	["decals/blood_pool", 2, 1.4, 2.0, "road", 0.9, 0.038],
+	["decals/blood_drag", 3, 1.6, 2.6, "road", 0.9, 0.039],
+	["decals/blood_footprints", 2, 1.4, 2.0, "road", 0.9, 0.040],
+	["decals/blood_splatter_1", 3, 0.9, 1.6, "road", 0.9, 0.041],
+	["decals/blood_splatter_2", 3, 0.9, 1.6, "side", 0.9, 0.042],
 ]
 
 static func _ground_detail(game: Node3D, rng: RandomNumberGenerator) -> void:
@@ -487,7 +539,10 @@ static func _ground_detail(game: Node3D, rng: RandomNumberGenerator) -> void:
 			continue
 		var mat := StandardMaterial3D.new()
 		mat.albedo_texture = load("res://assets/textures/%s.png" % file)
-		mat.albedo_color = Color(1, 1, 1, d[5])
+		# ИЗМЕНЕНО 24.12, 23:30: картинки ChatGPT светлее нашей земли (белёсые пятна) — приглушаем цвет на 30 %,
+		#   кровь — только на 10 % (она и так тёмная).
+		var dim := 0.9 if file.contains("blood") else 0.68
+		mat.albedo_color = Color(dim, dim * 0.97, dim * 0.93, d[5])
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		mat.roughness = 0.35 if file.contains("puddle") else 1.0   # лужи блестят
@@ -541,7 +596,7 @@ static func _box(game: Node3D, size: Vector3, pos: Vector3, mat: Material, rot_y
 
 # Дорога: длинная полоса асфальта от дальнего края к воротам (ворота в центре стены, x = 0)
 static func _road(game: Node3D, width: float, tint: Color) -> void:
-	_box(game, Vector3(width, 0.04, 36.0), Vector3(0, 0.02, -16.0), _tex("tex_asphalt", 7.0, tint))
+	_box(game, Vector3(width, 0.04, 36.0), Vector3(0, 0.02, -16.0), _tex("t3_asphalt_old", 6.0, tint))   # ИЗМЕНЕНО 24.12, 22:55: старый асфальт от ChatGPT
 
 
 # Брошенная машина: кузов + кабина + 4 колеса. Ржавые цвета, иногда без колёс (лежит на днище),
@@ -618,16 +673,84 @@ static func _add_barrel(game: Node3D, pos: Vector3, rng: RandomNumberGenerator, 
 		_box(game, Vector3(0.45, 0.04, 0.45), b.position + Vector3(0, 0.46, 0), lid)
 
 
-# Столб с проводами: деревянная мачта + перекладина, иногда сильно накренился
-static func _add_pole(game: Node3D, pos: Vector3, rng: RandomNumberGenerator) -> void:
-	var wood := _mat(Color(0.28, 0.22, 0.17))
-	var root := Node3D.new()
+# ИЗМЕНЕНО 24.12, 23:20: СТОЛБ — модель (pr_pole_wood или pr_pole_transformer, ChatGPT задание 3).
+#   Иногда накренён (поворот вокруг Z — вбок, поперёк дороги). Масштаб 0.8: модель 9 м → 7.2 м, по росту домов.
+#   Возвращает сам столб — по его узлам Wire_L / Wire_R (точки на изоляторах) потом вешаем провода.
+const POLE_WOOD := preload("res://assets/models/props/pr_pole_wood.glb")
+const POLE_TRANSFORMER := preload("res://assets/models/props/pr_pole_transformer.glb")
+
+static func _add_pole(game: Node3D, pos: Vector3, rng: RandomNumberGenerator, transformer: bool = false) -> Node3D:
+	var root: Node3D = (POLE_TRANSFORMER if transformer else POLE_WOOD).instantiate()
 	root.position = pos
-	root.rotation.z = rng.randf_range(-0.12, 0.12) + (0.45 if rng.randf() < 0.2 else 0.0)
+	root.scale = Vector3.ONE * 0.8
+	root.rotation.y = PI if pos.x > 0.0 else 0.0                 # трансформатор смотрит к дороге
+	root.rotation.z = rng.randf_range(-0.06, 0.06) + (0.25 if rng.randf() < 0.15 else 0.0)
 	game.add_child(root)
-	Blockers.add_rect(pos, Vector2(0.3, 0.3), 0.0)   # ИЗМЕНЕНО 24.12, 20:00: в столб не врезаются
-	_box(root, Vector3(0.18, 6.0, 0.18), Vector3(0, 3.0, 0), wood)
-	_box(root, Vector3(1.4, 0.12, 0.12), Vector3(0, 5.6, 0), wood)
+	Blockers.add_rect(pos, Vector2(0.4, 0.4), 0.0)   # ИЗМЕНЕНО 24.12, 20:00: в столб не врезаются
+	return root
+
+
+# ИЗМЕНЕНО 24.12, 23:20: ПРОВОДА между соседними столбами. Провод — провисшая кривая (парабола: в середине
+#   ниже концов на sag метров), собранная из 10 коротких отрезков-«трубочек» (тонкие четырёхгранные бруски).
+#   ВСЕ провода одной линии — в ОДНОМ меше (SurfaceTool) → одна команда отрисовки.
+#   Иногда провод оборван: от столба идёт половина и свисает вниз.
+static func _add_wires(game: Node3D, poles: Array, rng: RandomNumberGenerator) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in poles.size() - 1:
+		for side in ["Wire_L", "Wire_R"]:
+			var a_node: Node3D = poles[i].get_node_or_null(side)
+			var b_node: Node3D = poles[i + 1].get_node_or_null(side)
+			if a_node == null or b_node == null:
+				continue
+			var a: Vector3 = a_node.global_transform.origin if a_node.is_inside_tree() else poles[i].transform * a_node.position
+			var b: Vector3 = b_node.global_transform.origin if b_node.is_inside_tree() else poles[i + 1].transform * b_node.position
+			var broken := rng.randf() < 0.18
+			var pts: Array = []
+			var n := 10
+			for k in n + 1:
+				var t := float(k) / n
+				var p := a.lerp(b, t)
+				p.y -= 4.0 * 0.9 * t * (1.0 - t)                    # провисание 0.9 м посередине
+				pts.append(p)
+			if broken:
+				pts = pts.slice(0, 5)
+				var end: Vector3 = pts[-1]
+				pts.append(end + Vector3(0.1, -1.5, 0.2))          # обрывок свисает
+				pts.append(end + Vector3(0.15, -3.0, 0.1))
+			for k in pts.size() - 1:
+				_wire_segment(st, pts[k], pts[k + 1], 0.025)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _mat(Color(0.06, 0.06, 0.06), 0.6)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON   # тонкая тень провода на земле — красиво
+	game.add_child(mi)
+
+
+# Один отрезок провода: четырёхгранная трубка от a до b толщиной w.
+static func _wire_segment(st: SurfaceTool, a: Vector3, b: Vector3, w: float) -> void:
+	var d := (b - a).normalized()
+	var up := Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT
+	var u := d.cross(up).normalized() * w
+	var v := d.cross(u).normalized() * w
+	var ring := [u, v, -u, -v]
+	for k in 4:
+		var c0: Vector3 = ring[k]
+		var c1: Vector3 = ring[(k + 1) % 4]
+		var nrm := (c0 + c1).normalized()
+		for q in [[a + c0, b + c0, b + c1], [a + c0, b + c1, a + c1]]:
+			for vtx in q:
+				st.set_normal(nrm)
+				st.add_vertex(vtx)
+
+
+# ИЗМЕНЕНО 24.12, 23:20: поставить модель реквизита (будка, фонарь) и сделать её препятствием для зомби.
+static func _add_prop(game: Node3D, model: String, pos: Vector3, rot_y: float, block: Vector2) -> void:
+	var node: Node3D = load("res://assets/models/props/%s.glb" % model).instantiate()
+	node.position = pos
+	node.rotation.y = rot_y
+	game.add_child(node)
+	Blockers.add_rect(pos, block, rot_y)
 
 
 # Плоская картинка на земле (кровь, кислота): квадрат с прозрачностью, повёрнут случайно

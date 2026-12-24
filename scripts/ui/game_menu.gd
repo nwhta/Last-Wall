@@ -166,19 +166,16 @@ static func top_bar(on_gear: Callable) -> Dictionary:
 	spacer.custom_minimum_size = Vector2(64, 0)
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spacer)
-	var gear := TextureButton.new()
-	gear.texture_normal = UISkin.tex("icons/icon_settings")
-	gear.ignore_texture_size = true
-	gear.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	gear.size = Vector2(120, 120)
-	gear.anchor_left = 1.0
-	gear.anchor_right = 1.0
-	gear.position = Vector2(-82, -34)          # треть шестерёнки — за правым и верхним краем
-	gear.pivot_offset = Vector2(60, 60)
-	gear.pressed.connect(on_gear)
-	root.add_child(gear)
-	var spin := gear.create_tween().set_loops()
-	spin.tween_property(gear, "rotation", TAU, 24.0).from(0.0)
+	# ИЗМЕНЕНО 24.12, 22:30 (Никита: «шестерёнка не должна двигаться; вместо неё — красная кнопка, как у пилотов,
+	#   под откидной крышкой»): red_button.gd. Стоит неподвижно в правом верхнем углу панели, целиком на экране;
+	#   нажатие — крышка откидывается, кнопка вдавливается — и открываются настройки (как раньше).
+	var red = preload("res://scripts/ui/red_button.gd").new()
+	red.size = Vector2(66, 66)
+	red.anchor_left = 1.0
+	red.anchor_right = 1.0
+	red.position = Vector2(-72, 10)
+	red.pressed.connect(on_gear)
+	root.add_child(red)
 	return {"root": root, "slot1": slots[0], "slot2": slots[1], "slot3": slots[2], "xp": xp.bar, "who": who, "xp_text": xp_text}
 
 
