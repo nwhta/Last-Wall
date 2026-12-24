@@ -1,0 +1,291 @@
+keys,en,ru
+Lv. %d,Lv. %d,Ур. %d
+Level %d — choose an upgrade,Level %d — choose an upgrade,Уровень %d — выбери улучшение
+Reroll (%d),Reroll (%d),Перебросить (%d)
+COMBO,COMBO,КОМБО
+"“%s”
+Tap the slot to build on","“%s”
+Tap the slot to build on","«%s»
+Нажми на место для постройки"
+"“%s”
+Tap the tower to upgrade","“%s”
+Tap the tower to upgrade","«%s»
+Нажми на башню, чтобы улучшить"
+SELECT,SELECT,ВЫБРАТЬ
+Back to cards,Back to cards,Назад к картам
+Bigger Caliber,Bigger Caliber,Крупный калибр
+"The cannon deals +40% damage. Bigger cannonballs, stronger recoil.","The cannon deals +40% damage. Bigger cannonballs, stronger recoil.","Пушка наносит +40% урона. Ядра крупнее, отдача сильнее."
+"Good against tough, high-HP enemies.","Good against tough, high-HP enemies.",Хорошо против крепких врагов с большим запасом HP.
+Rapid Valve,Rapid Valve,Быстрый клапан
+The cannon fires 30% faster.,The cannon fires 30% faster.,Пушка стреляет на 30% быстрее.
+"Simple, reliable power boost.","Simple, reliable power boost.",Простое и надёжное усиление.
+Explosive Shell,Explosive Shell,Разрывное ядро
+"Shells explode: splash deals 80% damage instead of 40%, splash radius x1.3.","Shells explode: splash deals 80% damage instead of 40%, splash radius x1.3.","Ядра взрываются: сплэш бьёт на 80% вместо 40%, радиус сплэша ×1.3."
+Good against swarms of small enemies.,Good against swarms of small enemies.,Хорошо против толп мелких врагов.
+Incendiary Mix,Incendiary Mix,Зажигательная смесь
+Shells leave a burning pool for 3 sec.,Shells leave a burning pool for 3 sec.,Ядра оставляют горящую лужу на 3 сек.
+Area damage. Fire stops healing (counters trolls).,Area damage. Fire stops healing (counters trolls).,Урон по площади. Огонь мешает лечению.
+Wider Spread,Wider Spread,Шире веер
+The shotgun fires 2 more pellets per shot.,The shotgun fires 2 more pellets per shot.,Дробовик выпускает на 2 дробины больше.
+More pellets — more enemies hit up close.,More pellets — more enemies hit up close.,Больше дроби — больше врагов задето вблизи.
+Heavy Shot,Heavy Shot,Тяжёлая дробь
+The shotgun's pellets deal +30% damage.,The shotgun's pellets deal +30% damage.,Дробь наносит +30% урона.
+Knockback,Knockback,Отброс
+Pellets push enemies 1.2 m back from the wall.,Pellets push enemies 1.2 m back from the wall.,Дробь отбрасывает врагов на 1.2 м от стены.
+Enemies pushed back aren't hitting the wall.,Enemies pushed back aren't hitting the wall.,Отброшенный враг не бьёт стену.
+Shrapnel,Shrapnel,Шрапнель
+"Each pellet bursts, hitting enemies around it.","Each pellet bursts, hitting enemies around it.",Каждая дробина разрывается и ранит врагов вокруг.
+Shreds tight crowds at the wall.,Shreds tight crowds at the wall.,Рвёт плотные толпы у стены.
+Hotter Fuel,Hotter Fuel,Горячее топливо
+The flamethrower deals +30% damage.,The flamethrower deals +30% damage.,Огнемёт наносит +30% урона.
+Wide Nozzle,Wide Nozzle,Широкое сопло
+The flame cone gets much wider.,The flame cone gets much wider.,Конус огня становится намного шире.
+Burns more enemies at once.,Burns more enemies at once.,Жжёт больше врагов сразу.
+Sticky Napalm,Sticky Napalm,Липкий напалм
+Enemies keep burning for 3 sec after leaving the flame.,Enemies keep burning for 3 sec after leaving the flame.,Враги горят ещё 3 сек после выхода из огня.
+Damage that follows them. Stops healing (counters trolls).,Damage that follows them. Stops healing (counters trolls).,"Урон, который преследует врага. Мешает лечению."
+Long Hose,Long Hose,Длинный шланг
+The flamethrower's range +30%.,The flamethrower's range +30%.,Дальность огнемёта +30%.
+Reach enemies before they reach the wall.,Reach enemies before they reach the wall.,"Достаёт врагов до того, как они дойдут до стены."
+Build: Artillery Cannon,Build: Artillery Cannon,Построить: Артиллерийская пушка
+Whole field: lobs heavy shells that splash enemies around the target.,Whole field: lobs heavy shells that splash enemies around the target.,"Всё поле: тяжёлые ядра по дуге, взрыв задевает врагов вокруг цели."
+Universal. You can have several.,Universal. You can have several.,Универсальная. Можно поставить несколько.
+Build: Gatling Gun,Build: Gatling Gun,Построить: Пулемёт Гатлинга
+"Spinning barrels: a stream of light bullets, half of the field, ground only. Overheats on long bursts — accuracy drops. Only one per castle.","Spinning barrels: a stream of light bullets, half of the field, ground only. Overheats on long bursts — accuracy drops. Only one per castle.","Вращающиеся стволы: поток лёгких пуль, половина поля, только по земле. От длинных очередей перегревается — точность падает. Только один на замок."
+Shreds fast and weak enemies.,Shreds fast and weak enemies.,Косит быстрых и слабых наземных врагов.
+Build: Shotgun,Build: Shotgun,Построить: Дробовик
+A third of the field: a spread of 8 pellets. Only one per castle.,A third of the field: a spread of 8 pellets. Only one per castle.,Треть поля: веер из 8 дробин. Только один на замок.
+Last line of defense against crowds at the wall.,Last line of defense against crowds at the wall.,Последний рубеж против толпы у стены.
+Build: Flamethrower,Build: Flamethrower,Построить: Огнемёт
+Short range (1/5 of the field): burns everyone in a cone. Only one per castle.,Short range (1/5 of the field): burns everyone in a cone. Only one per castle.,Ближний бой (1/5 поля): жжёт всех в конусе. Только один на замок.
+Great against groups walking together.,Great against groups walking together.,"Отлично против групп, идущих вместе."
+Belt Feed,Belt Feed,Ленточная подача
+The gatling gun fires 30% faster.,The gatling gun fires 30% faster.,Пулемёт стреляет на 30% быстрее.
+Even more bullets in the air.,Even more bullets in the air.,Ещё больше пуль в воздухе.
+Heavy Rounds,Heavy Rounds,Тяжёлые пули
+Gatling bullets deal +30% damage.,Gatling bullets deal +30% damage.,Пули пулемёта наносят +30% урона.
+Spin-Up,Spin-Up,Раскрутка
+"The longer it fires without stopping, the faster it shoots (up to x2).","The longer it fires without stopping, the faster it shoots (up to x2).","Чем дольше стреляет без перерыва, тем быстрее (до ×2)."
+Unstoppable during long waves.,Unstoppable during long waves.,Не остановить на длинных волнах.
+Piercing Rounds,Piercing Rounds,Бронебойные пули
+Each bullet also hits the enemy behind for 60% damage.,Each bullet also hits the enemy behind for 60% damage.,Каждая пуля задевает и врага позади (60% урона).
+Great against enemies walking in a line.,Great against enemies walking in a line.,"Отлично против врагов, идущих цепочкой."
+Build: Flak Cannon,Build: Flak Cannon,Построить: Зенитная пушка
+"Anti-air, 4 heavy barrels firing in turn: slow shells burst in the sky. 30% of the field. Flying enemies only.","Anti-air, 4 heavy barrels firing in turn: slow shells burst in the sky. 30% of the field. Flying enemies only.","ПВО, 4 тяжёлых ствола стреляют по очереди: медленные снаряды рвутся в небе. 30% поля. Только по летающим."
+The answer to harpies.,The answer to harpies.,Ответ гарпиям.
+Build: Steam Gauss,Build: Steam Gauss,Построить: Паровая гаусс-пушка
+"Sniper: one bolt every 4 sec for 150 damage, whole field. Always targets the toughest enemy.","Sniper: one bolt every 4 sec for 150 damage, whole field. Always targets the toughest enemy.","Снайпер: болт раз в 4 сек на 150 урона, всё поле. Всегда бьёт самого крепкого врага."
+Golems and cyclopes fall fast.,Golems and cyclopes fall fast.,Големы и циклопы падают быстро.
+Proximity Fuse,Proximity Fuse,Дистанционный взрыватель
+Flak burst radius +30%.,Flak burst radius +30%.,Радиус разрыва зенитки +30%.
+Hits the whole flock at once.,Hits the whole flock at once.,Задевает всю стаю разом.
+Autoloader,Autoloader,Автозаряжание
+The flak cannon fires 30% faster.,The flak cannon fires 30% faster.,Зенитка стреляет на 30% быстрее.
+More bursts in the sky.,More bursts in the sky.,Больше разрывов в небе.
+Heavy Flak,Heavy Flak,Тяжёлые снаряды
+Flak bursts deal +30% damage.,Flak bursts deal +30% damage.,Разрывы зенитки наносят +30% урона.
+Fewer bursts per harpy.,Fewer bursts per harpy.,Меньше выстрелов на одну гарпию.
+High Elevation,High Elevation,Высокий угол
+The flak cannon's range +25%.,The flak cannon's range +25%.,Дальность зенитки +25%.
+Shoots harpies down far from the wall.,Shoots harpies down far from the wall.,Сбивает гарпий далеко от стены.
+Coil Overcharge,Coil Overcharge,Перегрузка катушек
+Gauss bolt damage +40%.,Gauss bolt damage +40%.,Урон болта гаусс-пушки +40%.
+Even bigger hits.,Even bigger hits.,Ещё более мощные попадания.
+Quick Cooling,Quick Cooling,Быстрое охлаждение
+The gauss fires 30% faster.,The gauss fires 30% faster.,Гаусс-пушка стреляет на 30% быстрее.
+Less waiting between shots.,Less waiting between shots.,Меньше ждать между выстрелами.
+Piercing Bolt,Piercing Bolt,Сквозной болт
+The bolt flies through and hits every ground enemy on its line.,The bolt flies through and hits every ground enemy on its line.,Болт пролетает насквозь и бьёт всех наземных врагов на линии.
+Giant Hunter,Giant Hunter,Охотник на великанов
++60% damage to cyclopes and golems.,+60% damage to cyclopes and golems.,+60% урона по циклопам и големам.
+Made for bosses.,Made for bosses.,Создан для боссов.
+Rangefinder,Rangefinder,Дальномер
+Cannon accuracy +12%.,Cannon accuracy +12%.,Точность пушки +12%.
+Fewer shells wasted.,Fewer shells wasted.,Меньше ядер мимо.
+Gyro Sight,Gyro Sight,Гироприцел
+Gatling accuracy +12%.,Gatling accuracy +12%.,Точность пулемёта +12%.
+More bullets find their target.,More bullets find their target.,Больше пуль находят цель.
+Wide Blast,Wide Blast,Широкий взрыв
+Shell splash radius +35%.,Shell splash radius +35%.,Радиус сплэша ядра +35%.
+Hits the whole crowd around the target.,Hits the whole crowd around the target.,Задевает всю толпу вокруг цели.
+Pump Action,Pump Action,Помповый затвор
+The shotgun fires 30% faster.,The shotgun fires 30% faster.,Дробовик стреляет на 30% быстрее.
+More volleys into the crowd.,More volleys into the crowd.,Больше залпов по толпе.
+Long Barrels,Long Barrels,Длинные стволы
+The shotgun's range +25%.,The shotgun's range +25%.,Дальность дробовика +25%.
+Starts shooting earlier.,Starts shooting earlier.,Начинает стрелять раньше.
+Barrel Extension,Barrel Extension,Удлинённые стволы
+The gatling gun's range +25%.,The gatling gun's range +25%.,Дальность пулемёта +25%.
+Covers more of the field.,Covers more of the field.,Накрывает больше поля.
+Incendiary Belt,Incendiary Belt,Зажигательная лента
+Every 5th bullet sets the enemy on fire (6 dmg/sec for 2 sec).,Every 5th bullet sets the enemy on fire (6 dmg/sec for 2 sec).,"Каждая 5-я пуля поджигает врага (6 урона/сек, 2 сек)."
+Extra damage over time on everyone it touches.,Extra damage over time on everyone it touches.,"Дополнительный урон со временем всем, кого задело."
+Fuel Pump,Fuel Pump,Топливный насос
+The flamethrower's range +20%.,The flamethrower's range +20%.,Дальность огнемёта +20%.
+Short range grows step by step.,Short range grows step by step.,Короткая дальность растёт шаг за шагом.
+Ricochet,Ricochet,Рикошет
+Shells bounce to a second enemy for 60% damage.,Shells bounce to a second enemy for 60% damage.,Ядро отскакивает во второго врага (60% урона).
+Two hits for the price of one.,Two hits for the price of one.,Два попадания по цене одного.
+Chain Reaction,Chain Reaction,Цепная реакция
+"Killed enemies explode, dealing 30% of their max HP to everyone nearby.","Killed enemies explode, dealing 30% of their max HP to everyone nearby.",Убитый враг взрывается: 30% его HP всем рядом.
+One kill can wipe out a whole crowd.,One kill can wipe out a whole crowd.,Одно убийство может снести целую толпу.
+Steam Fog,Steam Fog,Паровой туман
+A cloud of steam: all enemies move 50% slower for 8 sec.,A cloud of steam: all enemies move 50% slower for 8 sec.,Облако пара: все враги вдвое медленнее 8 сек.
+Buys time for your towers.,Buys time for your towers.,Даёт башням время.
+Golden Gear,Golden Gear,Золотая шестерёнка
++1 reroll for this run.,+1 reroll for this run.,+1 переброс до конца игры.
+More control over future choices.,More control over future choices.,Больше контроля над будущим выбором.
+Extra Coil,Extra Coil,Ещё катушка
+Lightning jumps to one more enemy.,Lightning jumps to one more enemy.,Молния перескакивает ещё на одного врага.
+"The more enemies close together, the better.","The more enemies close together, the better.","Чем теснее враги, тем лучше."
+Capacitor,Capacitor,Конденсатор
+Every 4th discharge deals double damage. The orb flares up.,Every 4th discharge deals double damage. The orb flares up.,Каждый 4-й разряд — двойной урон. Шар вспыхивает.
+Rhythm: wait for the big hit.,Rhythm: wait for the big hit.,Ритм: жди большого удара.
+Paralysis,Paralysis,Паралич
+20% chance to stun an enemy for 0.7 sec.,20% chance to stun an enemy for 0.7 sec.,20% шанс оглушить врага на 0.7 сек.
+A stunned enemy can't hit the wall.,A stunned enemy can't hit the wall.,Оглушённый враг не бьёт стену.
+Conductivity,Conductivity,Проводимость
+"Shocked enemies take +25% damage from cannons, mortars and flamethrowers for 3 sec.","Shocked enemies take +25% damage from cannons, mortars and flamethrowers for 3 sec.",Ударенные током враги 3 сек получают +25% урона от остальных башен.
+Tesla + guns combo.,Tesla + guns combo.,Комбо теслы и пушек.
+Brass Plating,Brass Plating,Латунная обшивка
+All towers take 30% less damage.,All towers take 30% less damage.,Все башни получают на 30% меньше урона.
+Against enemies that attack towers.,Against enemies that attack towers.,"Против врагов, которые бьют башни."
+Wall Spikes,Wall Spikes,Шипы на стене
+Enemies hitting the wall take 8 damage per hit.,Enemies hitting the wall take 8 damage per hit.,"Враг, бьющий стену, получает 8 урона за удар."
+Punishes anyone who reaches the wall.,Punishes anyone who reaches the wall.,"Наказывает всех, кто дошёл до стены."
+Repair Crew,Repair Crew,Ремонтная бригада
+Instantly restores 300 wall HP.,Instantly restores 300 wall HP.,Сразу восстанавливает стене 300 HP.
+Saves you in a tight spot.,Saves you in a tight spot.,Спасает в трудную минуту.
+Overdrive,Overdrive,Форсаж
+All towers fire 2x faster for 20 sec.,All towers fire 2x faster for 20 sec.,Все башни стреляют вдвое быстрее 20 сек.
+Burst of power right when a big wave hits.,Burst of power right when a big wave hits.,"Рывок силы, когда идёт большая волна."
+Emergency Shield,Emergency Shield,Аварийный щит
+The wall takes no damage for 10 sec.,The wall takes no damage for 10 sec.,Стена неуязвима 10 сек.
+Buys time when enemies are already at the wall.,Buys time when enemies are already at the wall.,"Даёт время, когда враги уже у стены."
+Scholar,Scholar,Учёный
++50% XP until the end of this wave.,+50% XP until the end of this wave.,+50% опыта до конца волны.
+Invest now — get more cards later.,Invest now — get more cards later.,Вложись сейчас — получишь больше карт потом.
+Barrage,Barrage,Артудар
+Artillery strike: every enemy on the field takes heavy damage.,Artillery strike: every enemy on the field takes heavy damage.,Артиллерийский удар: каждый враг на поле получает тяжёлый урон.
+Clears a crowd in one moment.,Clears a crowd in one moment.,Расчищает толпу за миг.
+Boiler Overload,Boiler Overload,Перегрузка котлов
+"All towers fire 50% faster, BUT the wall loses 5 HP per second.","All towers fire 50% faster, BUT the wall loses 5 HP per second.","Все башни стреляют на 50% быстрее, НО стена теряет 5 HP в секунду."
+"Risk and reward: power now, at the wall's cost.","Risk and reward: power now, at the wall's cost.",Риск и награда: сила сейчас ценой стены.
+Common,Common,Обычная
+Rare,Rare,Редкая
+Epic,Epic,Эпическая
+Bonus,Bonus,Ремонт
+New tower,New tower,Новая башня
+One Artillery Cannon,One Artillery Cannon,Одна артиллерийская пушка
+Both Tesla Towers,Both Tesla Towers,Обе тесла-башни
+One Shotgun,One Shotgun,Дробовик
+One Flamethrower,One Flamethrower,Огнемёт
+One Gatling Gun,One Gatling Gun,Пулемёт Гатлинга
+One Flak Cannon,One Flak Cannon,Зенитная пушка
+One Steam Gauss,One Steam Gauss,Паровая гаусс-пушка
+Fortress,Fortress,Крепость
+Instant bonus,Instant bonus,Сразу
+Build a tower,Build a tower,Постройка башни
+Hold %d waves!,Hold %d waves!,Продержись %d волн!
+%s built!,%s built!,Построено: %s
+%s destroyed!,%s destroyed!,Разрушено: %s
+Wave %d cleared!,Wave %d cleared!,Волна %d отбита!
+Overdrive %ds,Overdrive %ds,Форсаж %d с
+Shield %ds,Shield %ds,Щит %d с
+XP x1.5,XP x1.5,Опыт ×1.5
+Fog %ds,Fog %ds,Туман %d с
+GOD,GOD,БОГ
+WAVE %d / %d,WAVE %d / %d,ВОЛНА %d / %d
+Wave %d,Wave %d,Волна %d
+A stone golem is coming!,A stone golem is coming!,Идёт каменный голем!
+Level %d!,Level %d!,Уровень %d!
+XP  %d / %d,XP  %d / %d,ОПЫТ  %d / %d
+Lv.%d,Lv.%d,Ур.%d
+WALL  %d / %d,WALL  %d / %d,СТЕНА  %d / %d
+Map cleared!,Map cleared!,Карта пройдена!
+The wall has fallen!,The wall has fallen!,Стена пала!
+Waves held: %d / %d,Waves held: %d / %d,Отбито волн: %d / %d
+Rewards,Rewards,Награды
++%d global XP,+%d global XP,+%d глобального опыта
+Coins,Coins,Монеты
+Wood,Wood,Дерево
+Metal,Metal,Металл
+"Castle produced: +%d coins, +%d wood, +%d metal, +%d steam","Castle produced: +%d coins, +%d wood, +%d metal, +%d steam","Замок произвёл: +%d монет, +%d дерева, +%d металла, +%d пара"
+Global level %d!,Global level %d!,Глобальный уровень %d!
+The Castle is unlocked!,The Castle is unlocked!,Замок открыт!
+Continue,Continue,Продолжить
+GET READY,GET READY,ПРИГОТОВЬСЯ
+Restart,Restart,Заново
+Main menu,Main menu,Главное меню
+No free slot,No free slot,Нет свободного места
+Card not available now,Card not available now,Карта сейчас недоступна
+Artillery Cannon,Artillery Cannon,Артиллерийская пушка
+Tesla Tower,Tesla Tower,Тесла-башня
+Shotgun,Shotgun,Дробовик
+Flamethrower,Flamethrower,Огнемёт
+Gatling Gun,Gatling Gun,Пулемёт Гатлинга
+Flak Cannon,Flak Cannon,Зенитная пушка
+Steam Gauss,Steam Gauss,Паровая гаусс-пушка
+Dark Forest,Dark Forest,Тёмный лес
+Stone Caves,Stone Caves,Каменные пещеры
+Frozen Pass,Frozen Pass,Снежный перевал
+Misty Swamp,Misty Swamp,Туманное болото
+HP %d / %d,HP %d / %d,HP %d / %d
+Range %.0f m,Range %.0f m,Дальность %.0f м
+Splash %.1f m,Splash %.1f m,Сплэш %.1f м
+Accuracy %d%%,Accuracy %d%%,Точность %d%%
+Main tower — hold the field to aim,Main tower — hold the field to aim,"Главная башня — держи палец на поле, чтобы целиться"
+No upgrades yet,No upgrades yet,Улучшений пока нет
+Upgrades:,Upgrades:,Улучшения:
+Global Lv. %d,Global Lv. %d,Глоб. ур. %d
+Next map: %s,Next map: %s,Следующая карта: %s
+10 waves. Every run starts from scratch.,10 waves. Every run starts from scratch.,10 волн. Каждый забег — с нуля.
+Reach global level %d to unlock the Castle,Reach global level %d to unlock the Castle,"Достигни глобального уровня %d, чтобы открыть Замок"
+Castle is locked,Castle is locked,Замок закрыт
+"There you will build factories, a market, a lab — and make your towers stronger between runs.","There you will build factories, a market, a lab — and make your towers stronger between runs.","Там ты будешь строить заводы, рынок, лабораторию — и усиливать башни между забегами."
+Tap a plot to build or upgrade,Tap a plot to build or upgrade,"Нажми на площадку, чтобы строить или улучшать"
+Coming soon,Coming soon,Скоро
+"Here you will buy tower skins, chests and boosters.","Here you will buy tower skins, chests and boosters.","Здесь будут облики башен, сундуки и ускорители."
+Heroes will stand on the wall instead of towers and level up between runs.,Heroes will stand on the wall instead of towers and level up between runs.,Герои встанут на стену вместо башен и будут расти между забегами.
+Rating,Rating,Рейтинг
+Global level,Global level,Глобальный уровень
+Runs played,Runs played,Сыграно забегов
+Maps cleared,Maps cleared,Пройдено карт
+Best run (waves),Best run (waves),Лучший забег (волн)
+Waves held in total,Waves held in total,Всего отбито волн
+Online leaderboard — coming soon,Online leaderboard — coming soon,Онлайн-таблица — скоро
+not built,not built,не построено
+Per run: %s,Per run: %s,За забег: %s
+Max level,Max level,Максимальный уровень
+Cost: %s,Cost: %s,Цена: %s
+THE CASTLE IS OPEN!,THE CASTLE IS OPEN!,ЗАМОК ОТКРЫТ!
+Shop,Shop,Магазин
+Heroes,Heroes,Герои
+Battle,Battle,Бой
+Castle,Castle,Замок
+Steam,Steam,Пар
+⚙,⚙,⚙
+%d / %d,%d / %d,%d / %d
+TO BATTLE!,TO BATTLE!,В БОЙ!
+Build,Build,Построить
+Close,Close,Закрыть
+Options,Options,Настройки
+Language,Language,Язык
+Start Game,Start Game,Начать игру
+Exit,Exit,Выход
+Back,Back,Назад
+Steam Boiler,Steam Boiler,Паровой котёл
+Makes steam. Steam is needed to build the other buildings.,Makes steam. Steam is needed to build the other buildings.,Делает пар. Пар нужен для постройки других зданий.
+Sawmill,Sawmill,Лесопилка
+Cuts wood after every run.,Cuts wood after every run.,Пилит дерево после каждого забега.
+Foundry,Foundry,Литейная
+Smelts metal after every run.,Smelts metal after every run.,Плавит металл после каждого забега.
+Market,Market,Рынок
+Trades and brings coins after every run.,Trades and brings coins after every run.,Торгует и приносит монеты после каждого забега.
+Ammo Factory,Ammo Factory,Патронный завод
+Better shells and bullets: +5% damage for all towers per level.,Better shells and bullets: +5% damage for all towers per level.,Лучше снаряды и пули: +5% урона всем башням за уровень.
+Wall Workshop,Wall Workshop,Мастерская стен
+Reinforces the wall: +100 wall HP per level.,Reinforces the wall: +100 wall HP per level.,Укрепляет стену: +100 HP стене за уровень.
+Research Lab,Research Lab,Исследовательский центр
+Studies the monsters: +10% battle XP per level.,Studies the monsters: +10% battle XP per level.,Изучает монстров: +10% опыта в бою за уровень.
+Upgrade,Upgrade,Улучшить

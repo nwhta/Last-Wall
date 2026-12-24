@@ -1,0 +1,9 @@
+# Godot: кэш импорта — генерируется заново на каждом компьютере
+.godot/
+# сборки Android и ключи подписи — не храним в репозитории
+*.apk
+*.aab
+*.keystore
+*.jks
+export_credentials.cfg
+android/build/

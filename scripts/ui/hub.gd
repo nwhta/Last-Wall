@@ -1,0 +1,861 @@
+# hub.gd — ИЗМЕНЕНО (18.12.2026, 20:44, новый файл): ГЛАВНЫЙ ЭКРАН (вместо старого меню).
+#
+# Внизу 5 вкладок:  Магазин · Герои · БОЙ (по центру) · Замок · Рейтинг
+# Вверху: глобальный уровень + полоска опыта, ресурсы, шестерёнка ⚙ (настройки: язык, выход).
+#
+# Вкладки:
+#   Бой     — карта следующего забега и большая кнопка «В БОЙ!»
+#   Замок   — закрыт до глобального уровня 3 (замок + подсказка). Открыт — 3D-замок (castle.gd),
+#             нажатие на площадку → окно постройки/улучшения здания.
+#   Рейтинг — твои рекорды (забеги, лучшая волна, пройденные карты).
+#   Магазин, Герои — пока заглушки «Скоро».
+#
+# Как переключаются вкладки: у каждой вкладки свой Control в _pages; show_tab() прячет все, кроме нужной.
+# Замок — 3D-узел; когда открыта вкладка «Замок», прячем 2D-фон, и под интерфейсом виден 3D-двор.
+extends Node
+
+const CastleScript = preload("res://scripts/castle/castle.gd")
+const Effects = preload("res://scripts/td/effects.gd")
+const Maps = preload("res://scripts/td/maps.gd")
+const UISkin = preload("res://scripts/ui/skin.gd")             # ИЗМЕНЕНО (21.12, 23:10): картинки интерфейса
+const GameMenu = preload("res://scripts/ui/game_menu.gd")
+const Manometer = preload("res://scripts/ui/manometer.gd")   # ИЗМЕНЕНО (21.12, 23:30): давление пара   # ИЗМЕНЕНО (23:49): профиль и окно ⚙ — общие с боем
+const GAME_SCENE := "res://scenes/main.tscn"
+# ИЗМЕНЕНО (решение Никиты 23:54): вкладка «Рейтинг» → «Сокровищница» (сокровищница замка)
+const TABS := ["shop", "heroes", "battle", "castle", "treasury"]
+const TAB_NAMES := {"shop": "Shop", "heroes": "Heroes", "battle": "Battle", "castle": "Castle", "treasury": "Treasury"}
+const RES_COLORS := {"gold": Color(1.0, 0.82, 0.25), "wood": Color(0.6, 0.4, 0.2), "stone": Color(0.7, 0.7, 0.68), "metal": Color(0.65, 0.68, 0.75), "steam": Color(0.85, 0.92, 1.0)}
+const RES_NAMES := {"gold": "Coins", "wood": "Wood", "stone": "Stone", "metal": "Metal", "steam": "Steam"}   # ИЗМЕНЕНО 08:20: + камень
+const KEEP_STEAM_ID := "boiler"          # ИЗМЕНЕНО (23:30): котлы — в Королевском замке
+
+var _ui: CanvasLayer
+var _background: Control
+var _pages := {}
+var _tab_buttons := {}
+var _current_tab := ""
+var _castle: Node3D
+var _level_label: Label
+var _xp_text: Label   # ИЗМЕНЕНО 08:10: «45 / 100» на полоске опыта
+var _xp_bar: ProgressBar
+var _xp_label: Label
+var _res_labels := {}
+var _treasury_bg: TextureRect           # ИЗМЕНЕНО (23:55)
+var _gauge: Control                      # ИЗМЕНЕНО (23:30): манометр давления пара в верхней панели
+var _pressure_label: Label
+var _options: Control
+var _build_panel: PanelContainer
+var _build_id := ""
+var _gears: Array[Node2D] = []
+var _collect_all_button: Button          # ИЗМЕНЕНО (22:14): «Собрать всё» на странице замка
+var _stored_label: Label                 # ИЗМЕНЕНО: строка «На складе» в окне здания (обновляется живьём)
+var _collect_button: Button              # ИЗМЕНЕНО: кнопка «Собрать» в окне здания
+var _tick_timer := 0.0                   # ИЗМЕНЕНО: раз в секунду досчитываем производство
+
+
+func _ready() -> void:
+	# Звуки: в бою их создаёт game.gd; здесь — свой звуковой менеджер для хаба и замка
+	var sfx = preload("res://scripts/td/sfx.gd").new()
+	add_child(sfx)
+	Effects.sfx = sfx
+	_ui = CanvasLayer.new()
+	add_child(_ui)
+	_build_background()
+	_build_pages()
+	_build_top_bar()
+	_build_bottom_nav()
+	_build_options()
+	_build_build_panel()
+	Engine.time_scale = 1.0              # ИЗМЕНЕНО (23:49): в хабе всегда обычная скорость
+	Settings.apply_graphics(self)        # ИЗМЕНЕНО (23:49): графика по настройке (тени, разрешение)
+	_refresh_top()
+	_refresh_storage()   # ИЗМЕНЕНО
+	# Куда открываемся: замок только что открылся → анимация; замок открыт → во двор; иначе — бой
+	if Profile.castle_reveal_pending:
+		show_tab("castle")
+		_play_castle_reveal()
+	else:
+		# ИЗМЕНЕНО 24.12, 05:10 (Никита: главное меню — LAST WALL и стена с трупами): открываемся на нём
+		show_tab("battle")
+
+
+# ===============================================================
+# ФОН (для всех вкладок, кроме открытого замка): тёмный металл + шестерёнки
+# ===============================================================
+const MenuScene = preload("res://scripts/ui/menu_scene.gd")       # ИЗМЕНЕНО 24.12, 05:10
+const ThreatGauge = preload("res://scripts/ui/threat_gauge.gd")   # ИЗМЕНЕНО 24.12, 05:10
+const HudDamage = preload("res://scripts/ui/hud_damage.gd")       # ИЗМЕНЕНО 24.12, 05:10
+var _menu_scene: Control
+var _threat_gauge: Control
+var _threat_popup: Control
+var _top_root: Control
+
+
+func _build_background() -> void:
+	_background = Control.new()
+	_background.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_background)
+	# ИЗМЕНЕНО 24.12, 05:10: 3D-сцена главного меню (стена, трупы, ежи, гильзы) — под логотипом
+	_menu_scene = MenuScene.new()
+	_menu_scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ui.add_child(_menu_scene)
+	var bg := ColorRect.new()
+	bg.color = Color(0.1, 0.075, 0.06)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_background.add_child(bg)
+	# ИЗМЕНЕНО (23:55): фон Сокровищницы — нарисованный подвал с сундуками (виден только на этой вкладке)
+	_treasury_bg = TextureRect.new()
+	_treasury_bg.texture = UISkin.tex("treasury_bg")
+	_treasury_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_treasury_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_treasury_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_treasury_bg.modulate = Color(0.55, 0.55, 0.55)            # притемнить — чтобы читался текст
+	_treasury_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_treasury_bg.visible = false
+	_background.add_child(_treasury_bg)
+	for g in [[Vector2(110, 330), 150.0, 14], [Vector2(640, 980), 200.0, 18], [Vector2(620, 430), 80.0, 10]]:
+		var gear := _make_gear(g[1], g[2])
+		gear.position = g[0]
+		_background.add_child(gear)
+		_gears.append(gear)
+
+
+func _make_gear(radius: float, teeth: int) -> Polygon2D:
+	var points := PackedVector2Array()
+	for k in teeth * 4:
+		var angle := TAU * k / (teeth * 4)
+		points.append(Vector2(cos(angle), sin(angle)) * (radius if (k % 4) < 2 else radius * 0.82))
+	var gear := Polygon2D.new()
+	gear.polygon = points
+	gear.color = Color(0.55, 0.4, 0.18, 0.2)
+	return gear
+
+
+func _process(delta: float) -> void:
+	for k in _gears.size():
+		_gears[k].rotation += delta * (0.25 if k % 2 == 0 else -0.35)
+	# ИЗМЕНЕНО (22:14): раз в секунду — досчитать склады и обновить надписи.
+	# Не каждый кадр: это лишняя работа, а ресурс за секунду прибавляется на доли единицы.
+	_tick_timer += delta
+	if _tick_timer >= 1.0:
+		_tick_timer = 0.0
+		Profile.tick()
+		_refresh_storage()
+		_refresh_threat()   # ИЗМЕНЕНО 24.12, 05:10
+
+
+# ИЗМЕНЕНО (22:14): обновить всё, что показывает склады: таблички над зданиями,
+# кнопку «Собрать всё», строку «На складе» в открытом окне здания.
+func _refresh_storage() -> void:
+	if _castle:
+		_castle.refresh_labels()
+	if _collect_all_button:
+		var total := Profile.total_stored()
+		_collect_all_button.text = tr("Collect all (%d)") % total
+		_collect_all_button.disabled = total == 0
+		_collect_all_button.visible = total > 0   # ИЗМЕНЕНО 23.12, 23:15: собирать нечего — кнопку не показываем, не закрывает базу
+	if _build_panel.visible and _stored_label and _build_id != "":
+		_stored_label.text = _stored_text(_build_id)
+		_collect_button.disabled = Profile.stored(_build_id).values().reduce(func(a, b): return a + b, 0) == 0
+
+
+# «На складе: 37 / 240 Пар» (+ «ПОЛОН!», если склад заполнен — здание стоит)
+func _stored_text(id: String) -> String:
+	var parts: Array = []
+	var have := Profile.stored(id)
+	for res in Profile.BUILDINGS[id].produce:
+		parts.append("%d / %d %s" % [have.get(res, 0), Profile.storage_cap(id, res), tr(RES_NAMES[res])])
+	var text := tr("Stored: %s") % ", ".join(parts)
+	if Profile.is_storage_full(id):
+		text += "  " + tr("FULL!")
+	return text
+
+
+func _on_collect_pressed() -> void:
+	var got := Profile.collect(_build_id)
+	_after_collect(got)
+
+
+func _on_collect_all_pressed() -> void:
+	var got := Profile.collect_all()
+	_after_collect(got)
+
+
+# После сбора: звон монет, обновить ресурсы наверху, «+N» улетает вверх
+func _after_collect(got: Dictionary) -> void:
+	var sum := 0
+	var parts: Array = []
+	for res in got:
+		if got[res] > 0:
+			sum += got[res]
+			parts.append("+%d %s" % [got[res], tr(RES_NAMES[res])])
+	if sum == 0:
+		return
+	Effects.play_sound("coins")
+	_refresh_top()
+	_refresh_storage()
+	var pop := _label("  ".join(parts), 34, Color(0.6, 1.0, 0.6), false)
+	pop.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	pop.position.y -= 120
+	_ui.add_child(pop)
+	var tw := pop.create_tween()
+	tw.tween_property(pop, "position:y", pop.position.y - 120, 1.2)
+	tw.parallel().tween_property(pop, "modulate:a", 0.0, 1.2).set_delay(0.5)
+	tw.tween_callback(pop.queue_free)
+
+
+# ===============================================================
+# ВЕРХ: уровень, опыт, ресурсы, шестерёнка
+# ===============================================================
+# ИЗМЕНЕНО (решение Никиты 21.12, 23:06): верх — нарисованная панель (GameMenu.top_bar):
+# аватар в гнезде, slot1 — имя и уровень, под ним полоска опыта; slot2 — монеты и дерево,
+# slot3 — металл и МАНОМЕТР давления пара (ИЗМЕНЕНО 23:30); шестерёнка справа открывает опции.
+func _build_top_bar() -> void:
+	var top := GameMenu.top_bar(func(): _options.visible = true)
+	_ui.add_child(top.root)
+	_top_root = top.root
+	# ИЗМЕНЕНО 24.12, 05:10: верхняя панель такая же «побитая», как в бою (следы — по угрозе)
+	# ИЗМЕНЕНО 24.12, 05:45 (Никита: «царапины вылезают за панель»): следы — внутри «рамки», которая
+	#   обрезает всё, что за её краем (clip_contents), и рамка чуть меньше панели.
+	var clip := Control.new()
+	clip.clip_contents = true
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.root.add_child(clip)
+	top.root.move_child(clip, 1)
+	clip.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	clip.offset_bottom = -6
+	var dmg = HudDamage.new()
+	clip.add_child(dmg)
+	dmg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dmg.level = Profile.threat / 100.0
+	# ИЗМЕНЕНО 24.12, 05:10: кругляш угрозы у портрета; нажал — окошко с подробностями и «Вылазкой»
+	_threat_gauge = ThreatGauge.new()
+	top.slot1.add_child(_threat_gauge)
+	_threat_gauge.value = Profile.threat
+	# ИЗМЕНЕНО 24.12, 05:45 (Никита: «нажал на жидкость — она уменьшается: это и есть вылазка,
+	#   тратятся крышки и топливо»; окно с текстом убрано — расчёты идут «за кадром»).
+	_threat_gauge.pressed.connect(_on_gauge_pressed)
+	_xp_bar = top.xp
+	_level_label = top.who
+	_xp_label = null
+	_xp_text = top.xp_text
+	# ИЗМЕНЕНО 08:10: каждый ресурс — своя плашка (GameMenu.res_pill), монеты и дерево слева,
+	# металл и давление пара справа. Плашки не наезжают друг на друга.
+	var slots := [top.slot2, top.slot2, top.slot2, top.slot3]   # ИЗМЕНЕНО 08:40: 3 + (металл, ток)
+	for k in Profile.RESOURCES.size():
+		var res: String = Profile.RESOURCES[k]
+		var p := GameMenu.res_pill(UISkin.RES_ICONS[res], 36)
+		slots[mini(k, 3)].add_child(p.pill)
+		_res_labels[res] = p.label
+	# ИЗМЕНЕНО 08:40: ЭЛЕКТРИЧЕСТВО — мощность сети в % (плашка с молнией, цвет: красный < 30%,
+	# жёлтый < 60%, бирюзовый — хорошо). Это не склад, а «сколько тока хватает городу».
+	var pw := GameMenu.res_pill("res_power", 36)
+	_pressure_label = pw.label
+	_gauge = pw.pill
+	top.slot3.add_child(pw.pill)
+
+
+func _refresh_top() -> void:
+	_level_label.text = tr("Lv. %d") % Profile.global_level   # ИЗМЕНЕНО (02:25): только уровень, крупно
+	_xp_bar.value = float(Profile.global_xp) / Profile.xp_to_next() * 100.0
+	if _xp_text:
+		_xp_text.text = "%d / %d" % [Profile.global_xp, Profile.xp_to_next()]   # ИЗМЕНЕНО 08:10: видно, сколько осталось
+	if _gauge:
+		var pressure := Profile.steam_pressure()
+		_pressure_label.text = "%d%%" % roundi(pressure)
+		# цвет цифры — как зона шкалы: красная / жёлтая / бирюзовая
+		_pressure_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if pressure < 30 else (Color(1.0, 0.85, 0.4) if pressure < 60 else Color(0.6, 1.0, 0.85)))
+	for res in Profile.RESOURCES:
+		_res_labels[res].text = _short(Profile.resources.get(res, 0))   # ИЗМЕНЕНО (02:25): 1250 → 1.2k (влезает крупно)
+
+
+# ===============================================================
+# НИЗ: 5 вкладок. «Бой» по центру — крупнее.
+# ===============================================================
+# ИЗМЕНЕНО (решение Никиты 21.12, 23:06): низ — нарисованная полка bottom_nav (720×150) и 5 вкладок-
+# картинок tab_normal / tab_selected (по 144 px = 720 / 5, ровно по гнёздам полки).
+# Выбранная вкладка — приподнятая, с бирюзовым свечением (картинка tab_selected).
+func _build_bottom_nav() -> void:
+	var nav := Control.new()
+	nav.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	nav.offset_top = -150
+	nav.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(nav)
+	var shelf := TextureRect.new()
+	shelf.texture = UISkin.tex("bottom_nav")
+	shelf.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shelf.stretch_mode = TextureRect.STRETCH_SCALE
+	shelf.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shelf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nav.add_child(shelf)
+	var bar := HBoxContainer.new()
+	bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bar.add_theme_constant_override("separation", 0)
+	nav.add_child(bar)
+	for tab in TABS:
+		var b := Button.new()
+		b.text = TAB_NAMES[tab]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		# ИЗМЕНЕНО (02:25): крупнее для телефона
+		b.add_theme_font_size_override("font_size", 24 if tab == "battle" else (21 if tab == "treasury" else 21))   # ИЗМЕНЕНО: крупнее; «Сокровищница» → «Казна», влезает
+		UISkin.button_icon(b, UISkin.TAB_ICONS[tab], 54 if tab == "battle" else 48, true)   # ИЗМЕНЕНО (23:55): иконка над словом
+		b.clip_text = true
+		b.add_theme_color_override("font_color", UISkin.TEXT)
+		b.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.02))
+		b.add_theme_constant_override("outline_size", 6)
+		# ИЗМЕНЕНО 24.12, 05:10 (Никита: «нажимаю внизу "Бой" — идёт в бой»): вкладка «Бой» сразу запускает бой
+		if tab == "battle":
+			b.pressed.connect(func(): get_tree().change_scene_to_file(GAME_SCENE))
+		else:
+			b.pressed.connect(show_tab.bind(tab))
+		bar.add_child(b)
+		_tab_buttons[tab] = b
+
+
+# Картинка вкладки: выбранная или обычная (одна и та же на все состояния кнопки)
+func _skin_tab(b: Button, selected: bool) -> void:
+	var name := "tab_selected" if selected else "tab_normal"
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var s := StyleBoxTexture.new()
+		s.texture = UISkin.tex(name)
+		s.content_margin_top = 16 if selected else 34      # ИЗМЕНЕНО (02:25): иконка и текст крупнее
+		s.content_margin_bottom = 14 if selected else 28
+		s.modulate_color = Color(1.1, 1.08, 1.0) if state == "hover" else Color.WHITE
+		b.add_theme_stylebox_override(state, s)
+
+
+func show_tab(tab: String) -> void:
+	_current_tab = tab
+	_build_panel.visible = false
+	for t in _pages:
+		_pages[t].visible = (t == tab)
+	# ИЗМЕНЕНО (23:10): выбранная вкладка — картинка tab_selected (приподнята, бирюзовое свечение)
+	for t in _tab_buttons:
+		_skin_tab(_tab_buttons[t], t == tab)
+	var castle_open := tab == "castle" and Profile.castle_unlocked
+	if castle_open and _castle == null:
+		_castle = CastleScript.new()
+		add_child(_castle)
+		_castle.plot_selected.connect(_on_plot_selected)
+	if _castle:
+		_castle.visible = castle_open
+		_castle.set_process(castle_open)
+		_castle.set_process_unhandled_input(castle_open)
+		_castle.camera.current = castle_open
+	_background.visible = not castle_open and tab != "battle"
+	_menu_scene.visible = tab == "battle"            # ИЗМЕНЕНО 24.12, 05:10: стена — только в главном меню
+	_menu_scene.set_active(tab == "battle")         # ИЗМЕНЕНО 24.12, 05:45: невидимое меню не рисует свой 3D-мир
+	if _top_root:
+		_top_root.visible = tab != "battle"           # ИЗМЕНЕНО 24.12, 05:45 (Никита): в главном меню верхней панели нет
+	if _threat_gauge:
+		_threat_gauge.visible = castle_open           # кругляш угрозы — только на экране базы
+	if _threat_popup:
+		_threat_popup.visible = false
+	_treasury_bg.visible = tab == "treasury"
+	if tab == "treasury":
+		_refresh_treasury()
+
+
+# ===============================================================
+# СТРАНИЦЫ ВКЛАДОК
+# ===============================================================
+func _build_pages() -> void:
+	for tab in TABS:
+		var page := VBoxContainer.new()
+		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		page.offset_top = GameMenu.TOP_BAR_H + 22   # ИЗМЕНЕНО 23.12, 17:45 (отзыв Никиты:) под новую, более низкую панель
+		page.offset_bottom = -150
+		page.offset_left = 40
+		page.offset_right = -40
+		page.alignment = BoxContainer.ALIGNMENT_CENTER
+		page.add_theme_constant_override("separation", 26)
+		page.mouse_filter = Control.MOUSE_FILTER_IGNORE   # пустые места не мешают нажимать на 3D-замок
+		_ui.add_child(page)
+		_pages[tab] = page
+	# --- Бой ---
+	var battle: VBoxContainer = _pages.battle
+	# ИЗМЕНЕНО 23.12 00:50: вместо текста «LAST WALL» — логотип от ChatGPT (буквы на бетоне).
+	# TextureRect сам держит пропорции картинки (1024×400), по ширине — сколько даст колонка.
+	var title := TextureRect.new()
+	title.texture = UISkin.tex("logo_lastwall")
+	title.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	title.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	title.custom_minimum_size = Vector2(0, 250)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	battle.add_child(title)
+	# ИЗМЕНЕНО 24.12, 05:10 (Никита): кнопка «В БОЙ!», «Следующая карта» и панель угрозы с этой страницы убраны —
+	#   бой запускает нижняя вкладка «Бой», угроза — кругляш у портрета на экране базы.
+	#   Логотип — выше (страница прижата к верху), под ним видна 3D-стена (menu_scene.gd).
+	battle.alignment = BoxContainer.ALIGNMENT_BEGIN
+	if not Profile.castle_unlocked:
+		battle.add_child(_label(tr("Reach global level %d to unlock the Castle") % Profile.CASTLE_LEVEL, 24, Color(0.95, 0.6, 0.3)))
+	# --- Замок (закрытый) ---
+	var castle_page: VBoxContainer = _pages.castle
+	if not Profile.castle_unlocked:
+		castle_page.add_child(_label(tr("Castle is locked"), 40, Color(1.0, 0.85, 0.5)))
+		castle_page.add_child(_label(tr("Reach global level %d to unlock the Castle") % Profile.CASTLE_LEVEL, 26, Color(0.85, 0.8, 0.72)))
+		castle_page.add_child(_label(tr("There you will build factories, a market, a lab — and make your towers stronger between runs."), 22, Color(0.7, 0.68, 0.62)))
+	else:
+		# ИЗМЕНЕНО 23.12, 23:15 (обзор аванпоста): подсказка мельче и сама исчезает через 4 с —
+		#   большая плашка закрывала пол-экрана базы. Твин: ждём 4 с → за 1 с прозрачность до 0 → прячем.
+		var hint := _hint_label(tr("Tap a plot to build or upgrade"))
+		castle_page.add_child(hint)
+		var fade := hint.create_tween()
+		fade.tween_interval(4.0)
+		fade.tween_property(hint, "modulate:a", 0.0, 1.0)
+		fade.tween_callback(func(): hint.visible = false)
+		castle_page.alignment = BoxContainer.ALIGNMENT_BEGIN
+		# ИЗМЕНЕНО (22:14): кнопка «Собрать всё» — забрать ресурсы со всех складов одним нажатием
+		_collect_all_button = Button.new()
+		_collect_all_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_collect_all_button.custom_minimum_size = Vector2(320, 64)
+		_collect_all_button.add_theme_font_size_override("font_size", 26)
+		_style_button(_collect_all_button, Color(0.2, 0.3, 0.12))
+		_collect_all_button.pressed.connect(_on_collect_all_pressed)
+		UISkin.button_icon(_collect_all_button, "icon_collect", 44)   # ИЗМЕНЕНО (23:55)
+		castle_page.add_child(_collect_all_button)
+	# --- Магазин и Герои: заглушки ---
+	for tab in ["shop", "heroes"]:
+		_pages[tab].add_child(_label(tr(TAB_NAMES[tab]), 48, Color(1.0, 0.85, 0.5)))
+		_pages[tab].add_child(_label(tr("Coming soon"), 30, Color(0.85, 0.8, 0.72)))
+	_pages.shop.add_child(_label(tr("Here you will buy tower skins, chests and boosters."), 22, Color(0.7, 0.68, 0.62)))
+	_pages.heroes.add_child(_label(tr("Heroes will stand on the wall instead of towers and level up between runs."), 22, Color(0.7, 0.68, 0.62)))
+
+
+func _hint_label(text: String) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _brass_style(Color(0.12, 0.09, 0.07, 0.85), 2, 10))
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(_label(text, 18, Color(1.0, 0.88, 0.6), false))   # ИЗМЕНЕНО 23.12, 23:15: шрифт 22 → 18
+	return p
+
+
+# ИЗМЕНЕНО (23:54): СОКРОВИЩНИЦА ЗАМКА — сколько ресурсов в казне, сколько ждёт на складах зданий,
+# и летопись замка (статистика забегов).
+const INV_SLOTS := 15                    # ИЗМЕНЕНО (01:55): 5 × 3 ячейки
+var _inv_slots: Array = []
+var _inv_info: Label
+
+
+# Склад: деревянная доска с полками (storage_panel) + сетка ячеек. Нажал на ячейку — она подсвечена
+# (inventory_slot_selected), снизу написано, что в ней.
+func _build_inventory() -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var shelf := PanelContainer.new()
+	var st := StyleBoxTexture.new()
+	st.texture = UISkin.tex("storage_panel")
+	st.texture_margin_left = 60
+	st.texture_margin_right = 60
+	st.texture_margin_top = 50
+	st.texture_margin_bottom = 50
+	st.set_content_margin_all(34)
+	shelf.add_theme_stylebox_override("panel", st)
+	box.add_child(shelf)
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	shelf.add_child(grid)
+	_inv_slots.clear()
+	var items: Array = []
+	for res in Profile.RESOURCES:
+		items.append({"icon": UISkin.RES_ICONS[res], "count": Profile.resources.get(res, 0), "name": tr(RES_NAMES[res])})
+	for k in INV_SLOTS:
+		var item: Dictionary = items[k] if k < items.size() else {}
+		var slot := Button.new()
+		slot.custom_minimum_size = Vector2(96, 96)
+		slot.pressed.connect(_select_slot.bind(k, item))
+		grid.add_child(slot)
+		_inv_slots.append(slot)
+		if not item.is_empty():
+			var ic := UISkin.icon(item.icon, 64)
+			ic.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+			ic.offset_left = -32
+			ic.offset_top = -36
+			ic.offset_right = 32
+			ic.offset_bottom = 28
+			slot.add_child(ic)
+			var n := _label(str(item.count), 20, Color(1.0, 0.95, 0.8), false)
+			n.add_theme_color_override("font_outline_color", Color.BLACK)
+			n.add_theme_constant_override("outline_size", 5)
+			n.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+			n.offset_left = -60
+			n.offset_top = -28
+			n.offset_right = -10
+			n.offset_bottom = -6
+			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			slot.add_child(n)
+	_inv_info = _label(tr("Tap a cell"), 22, Color(0.9, 0.85, 0.75), false)
+	box.add_child(_inv_info)
+	_select_slot(-1, {})
+	return box
+
+
+func _select_slot(index: int, item: Dictionary) -> void:
+	for k in _inv_slots.size():
+		var name := "inventory_slot_selected" if k == index else "inventory_slot"
+		for state in ["normal", "hover", "pressed", "focus"]:
+			var s := StyleBoxTexture.new()
+			s.texture = UISkin.tex(name)
+			_inv_slots[k].add_theme_stylebox_override(state, s)
+	if index < 0:
+		return
+	_inv_info.text = ("%s: %d" % [item.name, item.count]) if not item.is_empty() else tr("Empty cell")
+
+
+func _refresh_treasury() -> void:
+	var page: VBoxContainer = _pages.treasury
+	for child in page.get_children():
+		child.queue_free()
+	page.add_child(_label(tr("Castle Treasury"), 48, Color(1.0, 0.85, 0.5)))
+	# ИЗМЕНЕНО (решение Никиты 22.12, 01:46): ИНВЕНТАРЬ ГОРОДА — склад из ячеек (картинки ChatGPT:
+	# storage_panel — полки склада, inventory_slot / _selected — ячейки). Пока в ячейках только
+	# ресурсы (монеты, дерево, металл); остальные пустые — туда потом лягут предметы и награды.
+	page.add_child(_build_inventory())
+	if Profile.castle_unlocked:
+		page.add_child(_label(tr("Waiting in the storehouses: %d") % Profile.total_stored(), 24, Color(0.6, 0.95, 0.6)))
+		pass   # ИЗМЕНЕНО 08:20: строки «Давление пара» больше нет
+	page.add_child(_label(tr("Chronicle of the castle"), 34, Color(1.0, 0.85, 0.5)))
+	var s := Profile.stats
+	for line in [[tr("Global level"), Profile.global_level], [tr("Runs played"), s.runs],
+			[tr("Maps cleared"), s.maps_cleared], [tr("Best run (waves)"), s.best_wave], [tr("Waves held in total"), s.total_waves]]:
+		page.add_child(_label("%s:  %s" % [line[0], line[1]], 30, Color(0.95, 0.9, 0.8)))
+
+
+
+# ===============================================================
+# ОКНО ЗДАНИЯ (снизу, над вкладками): название, уровень, что даёт, цена, кнопка
+# ===============================================================
+func _build_build_panel() -> void:
+	_build_panel = PanelContainer.new()
+	_build_panel.add_theme_stylebox_override("panel", _brass_style(Color(0.12, 0.09, 0.07, 0.95), 3, 16))
+	_build_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_build_panel.offset_left = 16
+	_build_panel.offset_right = -16
+	_build_panel.offset_bottom = -146
+	_build_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_build_panel.visible = false
+	# ИЗМЕНЕНО 22.12, 06:55 (решение Никиты): нажал МИМО окна здания — окно закрывается,
+	# как будто на здание и не нажимали. Под окном — прозрачный «ловец» во весь экран:
+	# он виден только пока открыто окно, ловит нажатие и закрывает окно (а не пропускает его в замок).
+	var dismiss := Control.new()
+	dismiss.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dismiss.mouse_filter = Control.MOUSE_FILTER_STOP
+	dismiss.visible = false
+	dismiss.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and not ev.pressed:
+			_build_panel.visible = false)
+	_ui.add_child(dismiss)
+	# окно и ловец — вместе: показали окно → показали ловца (сигнал visibility_changed)
+	_build_panel.visibility_changed.connect(func(): dismiss.visible = _build_panel.visible)
+	_ui.add_child(_build_panel)
+
+
+func _on_plot_selected(id: String) -> void:
+	_build_id = id
+	for child in _build_panel.get_children():
+		_build_panel.remove_child(child)
+		child.queue_free()
+	var info: Dictionary = Profile.BUILDINGS[id]
+	var level := Profile.building_level(id)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	_build_panel.add_child(col)
+	var head := tr(info.name) + ("   " + tr("Lv. %d") % level if level > 0 else "   " + tr("not built"))
+	# ИЗМЕНЕНО (23:55): в шапке окна — иконка здания от ChatGPT
+	var head_row := HBoxContainer.new()
+	head_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	head_row.add_theme_constant_override("separation", 12)
+	head_row.add_child(UISkin.icon(UISkin.BUILDING_ICONS.get(id, "bld_hq"), 72))
+	head_row.add_child(_label(head, 32, Color(1.0, 0.85, 0.5), false))
+	col.add_child(head_row)
+	var desc := _label(tr(info.desc), 22, Color(0.9, 0.86, 0.78))
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(desc)
+	_stored_label = null
+	# ИЗМЕНЕНО 22.12, 08:40: ЭЛЕКТРИЧЕСТВО. У электростанции — мощность сети, выработка и расход;
+	# у остальных зданий — сколько тока они потребляют.
+	if id == "power":
+		col.add_child(_label(tr("Power: %d%%  (the plant gives %d, the city uses %d)") % [roundi(Profile.steam_pressure()), roundi(Profile.steam_supply()), roundi(Profile.steam_demand())], 22, Color(0.55, 0.9, 1.0)))
+		if level < Profile.MAX_BUILDING_LEVEL:
+			col.add_child(_label(tr("Next level: the plant gives %d") % roundi(30.0 + 20.0 * (level + 1)), 20, Color(0.85, 0.8, 0.72)))
+		col.add_child(_label(tr("Electricity speeds up production and makes the towers shoot faster."), 18, Color(0.75, 0.72, 0.65)))
+	elif Profile.STEAM_LOAD.has(id):
+		col.add_child(_label(tr("Uses power: %d  (next level: %d)") % [Profile.STEAM_LOAD[id] * level, Profile.STEAM_LOAD[id] * (level + 1)], 20, Color(0.55, 0.9, 1.0)))
+	if not info.produce.is_empty():
+		# ИЗМЕНЕНО (22:14): производство теперь В ЧАС, склад — на 24 часа
+		var parts: Array = []
+		for res in info.produce:
+			parts.append("+%d %s" % [info.produce[res] * maxi(level, 1), tr(RES_NAMES[res])])
+		col.add_child(_label(tr("Per hour: %s (storage holds 24 h)") % ", ".join(parts), 22, Color(0.6, 0.95, 0.6)))
+		if level > 0:
+			var store_row := HBoxContainer.new()
+			store_row.add_theme_constant_override("separation", 12)
+			col.add_child(store_row)
+			_stored_label = _label(_stored_text(id), 22, Color(0.95, 0.9, 0.8))
+			_stored_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			store_row.add_child(_stored_label)
+			_collect_button = Button.new()
+			_collect_button.text = "Collect"
+			_collect_button.custom_minimum_size = Vector2(200, 64)
+			_collect_button.add_theme_font_size_override("font_size", 26)
+			_style_button(_collect_button, Color(0.2, 0.3, 0.12))
+			_collect_button.pressed.connect(_on_collect_pressed)
+			UISkin.button_icon(_collect_button, "icon_collect", 40)   # ИЗМЕНЕНО (23:55)
+			store_row.add_child(_collect_button)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	col.add_child(row)
+	if level >= Profile.MAX_BUILDING_LEVEL:
+		row.add_child(_label(tr("Max level"), 26, Color(0.6, 0.95, 0.6)))
+	else:
+		var cost := Profile.upgrade_cost(id)
+		var cost_parts: Array = []
+		for res in cost:
+			cost_parts.append("%d %s" % [cost[res], tr(RES_NAMES[res])])
+		var cost_label := _label(tr("Cost: %s") % ", ".join(cost_parts), 22,
+			Color(0.95, 0.9, 0.8) if Profile.can_afford(cost) else Color(1.0, 0.45, 0.35))
+		cost_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cost_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(cost_label)
+		var b := Button.new()
+		b.text = "Build" if level == 0 else "Upgrade"
+		b.custom_minimum_size = Vector2(200, 70)
+		b.add_theme_font_size_override("font_size", 28)
+		b.disabled = not Profile.can_afford(cost)
+		_style_button(b, Color(0.2, 0.3, 0.12))
+		b.pressed.connect(_on_build_pressed)
+		row.add_child(b)
+	var close := Button.new()
+	close.text = "Close"
+	close.add_theme_font_size_override("font_size", 28)   # ИЗМЕНЕНО: крупнее
+	_style_button(close)
+	close.pressed.connect(func(): _build_panel.visible = false)
+	col.add_child(close)
+	_build_panel.visible = true
+
+
+func _on_build_pressed() -> void:
+	if Profile.upgrade_building(_build_id):
+		_castle.refresh_building(_build_id, true)
+		_refresh_top()
+		_on_plot_selected(_build_id)   # перерисовать окно с новым уровнем и ценой
+
+
+# ===============================================================
+# ОТКРЫТИЕ ЗАМКА: баннер «Замок открыт!» + анимация ворот и камеры (castle.gd → play_reveal)
+# ===============================================================
+func _play_castle_reveal() -> void:
+	Profile.castle_reveal_pending = false
+	Profile._save()
+	_castle.play_reveal()
+	var banner := _label(tr("THE CASTLE IS OPEN!"), 56, Color(1.0, 0.85, 0.4), false)
+	banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	banner.offset_top = 300
+	banner.add_theme_color_override("font_outline_color", Color(0.2, 0.1, 0.0))
+	banner.add_theme_constant_override("outline_size", 12)
+	banner.scale = Vector2(0.2, 0.2)
+	banner.pivot_offset = Vector2(360, 40)
+	_ui.add_child(banner)
+	Effects.play_sound("level_up")
+	var tween := banner.create_tween()
+	tween.tween_interval(1.2)
+	tween.tween_property(banner, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(3.0)
+	tween.tween_property(banner, "modulate:a", 0.0, 0.8)
+	tween.tween_callback(banner.queue_free)
+
+
+# ===============================================================
+# НАСТРОЙКИ (шестерёнка): язык, выход
+# ===============================================================
+# ИЗМЕНЕНО (23:49): окно опций — общее с боем (game_menu.gd): звук, музыка, графика, язык, выход
+func _build_options() -> void:
+	_options = GameMenu.build_options(_ui, false, func(): get_tree().quit())
+
+
+# Язык меняется сразу. Тексты, собранные через tr() при постройке экрана, перестраиваем —
+# проще всего перезагрузить сцену хаба (тексты с auto_translate обновились бы и сами).
+func _on_language_selected(index: int) -> void:
+	Settings.set_language(Settings.LANGUAGES[index])
+	get_tree().reload_current_scene()
+
+
+# ===============================================================
+# СТИЛИ
+# ===============================================================
+# wrap = переносить слова. Для коротких надписей (числа, баннер) — false, иначе у надписи
+# без заданной ширины каждая буква уезжает на новую строку.
+func _label(text: String, size: int, color: Color, wrap: bool = true) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if wrap:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size", _fs(size))
+	l.add_theme_color_override("font_color", color)
+	# ИЗМЕНЕНО: тёмная обводка — текст читается на любом фоне (дерево, замок, сокровищница)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	l.add_theme_constant_override("outline_size", 4)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+# ИЗМЕНЕНО 22.12, 03:35 (отзыв: «весь интерфейс — текст маленький»).
+# ОДНО место, которое увеличивает весь мелкий текст хаба: обычный текст (меньше 30) ×1.3,
+# крупные заголовки не трогаем (они и так большие). Хочешь крупнее/мельче — меняй SMALL_TEXT_SCALE.
+const SMALL_TEXT_SCALE := 1.3
+static func _fs(size: int) -> int:
+	return roundi(size * SMALL_TEXT_SCALE) if size < 30 else size
+
+
+# ИЗМЕНЕНО (23:10): панели и кнопки — картинки (Skin). Большая доска — для окон, маленькая — для подсказок.
+func _brass_style(bg: Color, border: int, padding: int) -> StyleBoxTexture:
+	var big := padding >= 14 or padding == 0
+	var pad := maxf(padding, 12)
+	return UISkin.panel(big, Vector4(pad + 30, pad + 22, pad + 30, pad + 22))
+
+
+func _style_button(b: Button, base: Color = Color(0.16, 0.12, 0.09)) -> void:
+	UISkin.button(b, GameMenu.kind_for(base))
+
+
+
+# ИЗМЕНЕНО (02:25): короткая запись больших чисел для верхней панели: 1250 → «1.2k», 34000 → «34k»
+func _short(n: int) -> String:
+	if n >= 10000:
+		return "%dk" % (n / 1000)
+	if n >= 1000:
+		return "%.1fk" % (n / 1000.0)
+	return str(n)
+
+
+
+# ===============================================================
+# ИЗМЕНЕНО 24.12, 05:10: ПАНЕЛЬ УГРОЗЫ на странице «Бой».
+#   строка 1: «Угроза: Высокая — 64 %»
+#   шкала:   ProgressBar, цвет от зелёного (тихо) через жёлтый к красному (орда)
+#   строка 2: «Следующий бой: 12 волн · +6.4 % в час» (при орде — «+ босс»)
+#   кнопка:  «Вылазка: −20 % угрозы (60 крышек, 40 топлива)» — неактивна, если не хватает ресурсов
+# Обновляется раз в секунду вместе со складами (_refresh_threat).
+# ===============================================================
+var _threat_title: Label
+var _threat_bar: ProgressBar
+var _threat_info: Label
+var _sortie_button: Button
+var _threat_fill: StyleBoxFlat
+
+func _build_threat_panel(parent: Control) -> void:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	parent.add_child(box)
+	_threat_title = _label("", 26, Color(1.0, 0.85, 0.55))
+	box.add_child(_threat_title)
+	_threat_bar = ProgressBar.new()
+	_threat_bar.max_value = 100.0
+	_threat_bar.show_percentage = false
+	_threat_bar.custom_minimum_size = Vector2(0, 26)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.08, 0.08, 0.08, 0.85)
+	bg.set_corner_radius_all(6)
+	bg.border_color = Color(0.35, 0.33, 0.3)
+	bg.set_border_width_all(2)
+	_threat_fill = StyleBoxFlat.new()
+	_threat_fill.set_corner_radius_all(6)
+	_threat_bar.add_theme_stylebox_override("background", bg)
+	_threat_bar.add_theme_stylebox_override("fill", _threat_fill)
+	box.add_child(_threat_bar)
+	_threat_info = _label("", 20, Color(0.8, 0.78, 0.72))
+	box.add_child(_threat_info)
+	_sortie_button = Button.new()
+	_sortie_button.custom_minimum_size = Vector2(0, 64)
+	_sortie_button.add_theme_font_size_override("font_size", _fs(20))
+	_sortie_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # длинный текст — в 2 строки, а не за край
+	_style_button(_sortie_button, Color(0.22, 0.26, 0.14))
+	_sortie_button.pressed.connect(func():
+		if Profile.sortie():
+			Effects.play_sound("build")
+			_refresh_threat()
+			_refresh_storage())
+	box.add_child(_sortie_button)
+	_refresh_threat()
+
+
+func _refresh_threat() -> void:
+	if _threat_gauge:
+		_threat_gauge.value = Profile.threat
+	if _threat_bar == null:
+		return
+	var t: float = Profile.threat
+	_threat_title.text = tr("Threat: %s — %d%%") % [tr(Profile.threat_name()), roundi(t)]
+	_threat_bar.value = t
+	# цвет шкалы: 0 % зелёный → 50 % жёлтый → 100 % красный
+	var c := Color(0.35, 0.75, 0.3).lerp(Color(0.95, 0.8, 0.2), clampf(t / 50.0, 0.0, 1.0))
+	if t > 50.0:
+		c = Color(0.95, 0.8, 0.2).lerp(Color(0.9, 0.2, 0.15), (t - 50.0) / 50.0)
+	_threat_fill.bg_color = c
+	var waves_text := tr("Next battle: %d waves") % Profile.waves_for_threat()
+	if Profile.is_horde():
+		waves_text += " + " + tr("boss")
+	# ИЗМЕНЕНО 24.12, 01:10: показываем, насколько крепче зомби при этой угрозе
+	waves_text += "\n" + tr("zombies +%d%% stronger") % roundi(60.0 * t / 100.0)
+	_threat_info.text = waves_text + " · " + tr("+%.1f%% per hour") % Profile.threat_rate()
+	_sortie_button.text = tr("Sortie: −%d%% threat (%d caps, %d fuel)") % [roundi(Profile.SORTIE_DROP), Profile.SORTIE_COST.gold, Profile.SORTIE_COST.metal]
+	_sortie_button.disabled = not Profile.can_sortie()
+
+
+
+# ИЗМЕНЕНО 24.12, 05:10: окошко угрозы — та же панель (шкала, волны, рост в час, «Вылазка»), но всплывает
+#   под верхней панелью по нажатию на кругляш, и закрывается крестиком или повторным нажатием.
+func _build_threat_popup() -> void:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UISkin.panel(false, Vector4(28, 22, 28, 22)))
+	panel.position = Vector2(16, GameMenu.TOP_BAR_H + 6)
+	panel.custom_minimum_size = Vector2(get_viewport().get_visible_rect().size.x - 32, 0)
+	panel.visible = false
+	_ui.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	panel.add_child(col)
+	var close := Button.new()
+	close.text = "✕"
+	close.size_flags_horizontal = Control.SIZE_SHRINK_END
+	close.custom_minimum_size = Vector2(48, 40)
+	close.pressed.connect(func(): panel.visible = false)
+	col.add_child(close)
+	_build_threat_panel(col)
+	_threat_popup = panel
+
+
+
+# ИЗМЕНЕНО 24.12, 05:45: вылазка по нажатию на кругляш угрозы. Хватает крышек и топлива — угроза −20 %
+#   (жидкость плавно опускается), над кругляшом всплывают «−60 крышек, −40 топлива». Не хватает —
+#   кругляш вздрагивает и всплывает «Не хватает ресурсов».
+func _on_gauge_pressed() -> void:
+	var at: Vector2 = _threat_gauge.global_position + Vector2(0, _threat_gauge.size.y + 4)
+	if Profile.sortie():
+		Effects.play_sound("build")
+		_float_ui("−%d %s  −%d %s" % [Profile.SORTIE_COST.gold, tr("caps"), Profile.SORTIE_COST.metal, tr("fuel")], at, Color(1.0, 0.75, 0.4))
+		_refresh_storage()
+		_refresh_top()
+	else:
+		var t := _threat_gauge.create_tween()
+		var x := _threat_gauge.position.x
+		for k in 4:
+			t.tween_property(_threat_gauge, "position:x", x + (5.0 if k % 2 == 0 else -5.0), 0.05)
+		t.tween_property(_threat_gauge, "position:x", x, 0.05)
+		_float_ui(tr("Not enough resources"), at, Color(1.0, 0.45, 0.35))
+
+
+func _float_ui(text: String, at: Vector2, color: Color) -> void:
+	var l := _label(text, 20, color, false)
+	_ui.add_child(l)
+	l.position = at
+	var t := l.create_tween().set_parallel(true)
+	t.tween_property(l, "position:y", at.y + 40.0, 1.4)
+	t.tween_property(l, "modulate:a", 0.0, 1.4).set_delay(0.5)
+	t.chain().tween_callback(l.queue_free)

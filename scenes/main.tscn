@@ -1,0 +1,37 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/td/game.gd" id="1_game"]
+
+[sub_resource type="Environment" id="Env_dusk"]
+background_mode = 1
+background_color = Color(0.16, 0.11, 0.09, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.95, 0.8, 0.65, 1)
+ambient_light_energy = 0.45
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+size = Vector2(140, 140)
+
+[sub_resource type="StandardMaterial3D" id="Mat_ground"]
+albedo_color = Color(0.3, 0.27, 0.2, 1)
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_game")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_dusk")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, 0, -0.573576, -0.469846, 0.573576, -0.67101, 0.32899, 0.819152, 0.469846, 0, 20, 0)
+light_color = Color(1, 0.85, 0.65, 1)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -10)
+mesh = SubResource("PlaneMesh_ground")
+surface_material_override/0 = SubResource("Mat_ground")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+keep_aspect = 0
+fov = 38.0
