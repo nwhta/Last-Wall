@@ -169,6 +169,12 @@ var gate_label: Label
 var gate_bar: ProgressBar
 var xp_label: Label        # ИЗМЕНЕНО: полоска опыта
 var xp_bar: ProgressBar
+# ИЗМЕНЕНО 25.12, 11:40 — этап 1 «сок»: шарики опыта, серия убийств, замедление в конце волны (juice.gd)
+const Juice = preload("res://scripts/ui/juice.gd")
+const COMBO_WINDOW := 2.0      # сек: если следующий зомби убит быстрее — серия продолжается
+var _combo := 0
+var _combo_last := -10.0       # время последнего убийства (сек с запуска)
+var _combo_label: Label = null
 var message_label: Label
 var restart_button: Button
 var menu_button: Button      # ИЗМЕНЕНО: «В главное меню»
@@ -642,7 +648,7 @@ func _physics_process(delta: float) -> void:
 		if wave >= MAP_WAVES:
 			_on_map_complete()   # ИЗМЕНЕНО: 10 волн отбито — карта пройдена
 			return
-		_show_message(tr("Wave %d cleared!") % wave, 2.5)
+		_juice_wave_cleared()   # ИЗМЕНЕНО 25.12, 11:40: вместо простого сообщения — замедление + большая надпись
 		# ИЗМЕНЕНО 23.12, 23:55: МЕДПУНКТ — после отбитой волны стена чинится на 5% × уровень от полного HP
 		var heal_frac: float = Profile.hospital_heal()
 		if heal_frac > 0.0 and gate.hp < gate.max_hp:
@@ -815,6 +821,7 @@ func _spawn_enemy(kind: String = "") -> void:
 func _on_enemy_died(enemy) -> void:
 	_kills += 1                                   # ИЗМЕНЕНО 24.12, 05:05: для угрозы
 	_add_xp(_kill_xp() * enemy.xp_mult)   # ИЗМЕНЕНО: циклоп ×4, голем ×10
+	_juice_kill(enemy)                    # ИЗМЕНЕНО 25.12, 11:40: шарики опыта + серия
 	# ИЗМЕНЕНО (решение Никиты 21.12, 23:35): СЛЕДЫ БОЯ на земле — где погиб враг:
 	#   орк, гоблин, циклоп → лужа тёмно-зелёной крови; голем → воронка из обломков;
 	#   катапульта/требушет → воронка + копоть. Гарпия падает где-то — крови нет (она в воздухе).
@@ -2165,3 +2172,55 @@ func _stakes_tick(delta: float) -> void:
 		if e.get("flying") or not e.get("_at_gate"):
 			continue
 		e.take_damage(e.max_hp * STAKE_SHARE, "spikes")
+
+
+# ИЗМЕНЕНО 25.12, 11:40 — НОВЫЕ ФУНКЦИИ этапа «сок».
+
+# CanvasLayer, в котором лежит интерфейс (полоска опыта). Шарики и надписи кладём туда же,
+# чтобы они рисовались поверх 3D-мира, но вместе с остальным HUD.
+func _hud_layer() -> Node:
+	var n: Node = xp_bar
+	while n and not (n is CanvasLayer):
+		n = n.get_parent()
+	return n if n else self
+
+
+# Убит зомби: 1) шарики опыта летят из тела в полоску (крупный монстр — больше шариков);
+# 2) серия: если убил быстрее чем за COMBO_WINDOW после прошлого — счётчик растёт, с 3-х показываем «×N».
+func _juice_kill(enemy) -> void:
+	var p: Vector3 = enemy.global_position + Vector3(0, 1.0, 0)
+	if camera and not camera.is_position_behind(p):
+		var n := clampi(1 + int(round(enemy.xp_mult)), 2, 7)
+		Juice.fly_orbs(_hud_layer(), camera.unproject_position(p), xp_bar, n, _xp_gulp)
+	var now := Time.get_ticks_msec() / 1000.0
+	_combo = _combo + 1 if now - _combo_last <= COMBO_WINDOW else 1
+	_combo_last = now
+	if _combo >= 3:
+		if is_instance_valid(_combo_label):
+			_combo_label.queue_free()
+		# цвет «накаляется» с ростом серии: жёлтый → оранжевый → красный
+		var heat := clampf((_combo - 3) / 15.0, 0.0, 1.0)
+		_combo_label = Juice.pop_label(_hud_layer(), "×%d" % _combo, 64 + mini(_combo, 20) * 2,
+			Color(1.0, 0.9, 0.3).lerp(Color(1.0, 0.3, 0.15), heat), 0.24, 1.0)
+
+
+# Шарик долетел: полоска опыта коротко «глотает» — подпрыгивает по высоте.
+func _xp_gulp() -> void:
+	if not is_instance_valid(xp_bar):
+		return
+	xp_bar.pivot_offset = xp_bar.size * 0.5
+	xp_bar.scale = Vector2(1.0, 1.35)
+	xp_bar.create_tween().tween_property(xp_bar, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK)
+
+
+# Волна отбита: на 0.6 с время замедляется до 30 % (Engine.time_scale), потом возвращается
+# к прежней скорости (x1 или x2). Таймер создаём с ignore_time_scale=true — иначе он сам
+# шёл бы замедленно. Затем большая золотая надпись «выпрыгивает» в центре.
+func _juice_wave_cleared() -> void:
+	var before := Engine.time_scale
+	Engine.time_scale = 0.3 * before
+	get_tree().create_timer(0.6, true, false, true).timeout.connect(func():
+		if not game_over:
+			Engine.time_scale = before)
+	Juice.pop_label(_hud_layer(), tr("Wave %d cleared!") % wave, 84, Color(1.0, 0.85, 0.3), 0.4, 1.6)
+	Effects.play_sound("level_up")

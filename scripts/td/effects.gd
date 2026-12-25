@@ -39,6 +39,9 @@ static func damage_number(world: Node3D, pos: Vector3, amount: float, color: Col
 	# Tween — «анимация свойства во времени»: двигаем вверх и одновременно прячем
 	var tween := label.create_tween()
 	tween.set_parallel(true)  # шаги ниже идут ОДНОВРЕМЕННО
+	# ИЗМЕНЕНО 25.12, 11:40 («сок»): цифра «выпрыгивает» — появляется в 1.7 раза крупнее и с отскоком сжимается
+	label.scale = Vector3.ONE * 1.7
+	tween.tween_property(label, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_property(label, "position:y", label.position.y + 1.5, 0.7)
 	tween.tween_property(label, "modulate:a", 0.0, 0.5).set_delay(0.2)
 	tween.chain().tween_callback(label.queue_free)  # после — удалить

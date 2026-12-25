@@ -37,6 +37,8 @@ var _tip := ""
 
 
 func _ready() -> void:
+	# ИЗМЕНЕНО 25.12, 11:40 («сок»): с этого момента ВСЕ кнопки игры пружинят при нажатии (juice.gd)
+	preload("res://scripts/ui/juice.gd").install_buttons(get_tree())
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_logo = load("res://assets/ui/logo_lastwall.png")
 	ResourceLoader.load_threaded_request(NEXT)
