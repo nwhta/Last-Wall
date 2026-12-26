@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bp07juhtkgdd3"
-path="res://.godot/imported/fx_flame_sheet.png-4cca8595321be850d34c942a4b74c485.ctex"
+path.s3tc="res://.godot/imported/fx_flame_sheet.png-4cca8595321be850d34c942a4b74c485.s3tc.ctex"
+path.etc2="res://.godot/imported/fx_flame_sheet.png-4cca8595321be850d34c942a4b74c485.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/fx/fx_flame_sheet.png"
-dest_files=["res://.godot/imported/fx_flame_sheet.png-4cca8595321be850d34c942a4b74c485.ctex"]
+dest_files=["res://.godot/imported/fx_flame_sheet.png-4cca8595321be850d34c942a4b74c485.s3tc.ctex", "res://.godot/imported/fx_flame_sheet.png-4cca8595321be850d34c942a4b74c485.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

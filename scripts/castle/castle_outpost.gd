@@ -35,8 +35,6 @@ var watch_spots: Array = []         # [Vector3] — где стоят вышки
 var _heads: Array = []              # [{node, base_yaw, phase, speed}] — головы прожекторов
 var _beams: Array = []              # [ShaderMaterial] — лучи (яркость по ночи)
 var _glows: Array = []              # [StandardMaterial3D] — ореолы фонарей
-var _lamp_lights: Array = []        # ИЗМЕНЕНО 24.12, 05:25: настоящие источники света фонарей (OmniLight3D)
-var _search_lights: Array = []      # ИЗМЕНЕНО 24.12, 05:25: настоящие лучи прожекторов (SpotLight3D)
 var _tank: Node3D
 var _tank_turret: Node3D
 var _truck: Node3D
@@ -67,7 +65,8 @@ func build() -> void:
 	_build_truck()
 	_build_mist()   # ИЗМЕНЕНО 24.12, 03:50: ночная дымка у земли
 	_build_horde()  # ИЗМЕНЕНО 24.12, 05:20: силуэты зомби за стеной — угрозу видно глазами
-	_build_guards() # ИЗМЕНЕНО 24.12, 04:10: часовые в форме с винтовками патрулируют стены
+	# ИЗМЕНЕНО 26.12.2026, 13:20 (Никита: «удали людишек, которые ходят по периметру»): часовых на стенах больше нет
+	# _build_guards() # ИЗМЕНЕНО 24.12, 04:10: часовые в форме с винтовками патрулируют стены
 	_build_heli()   # ИЗМЕНЕНО 24.12, 04:25: вертолёт — пролетает или садится на площадку
 	_build_yard_people()   # ИЗМЕНЕНО 24.12, 05:30: солдаты ходят по двору, офицер, грузчики таскают ящики
 
@@ -99,18 +98,13 @@ func _build_towers() -> void:
 		add_child(head)
 		head.global_transform = keep
 		head.add_child(_make_beam())
-		# ИЗМЕНЕНО 24.12, 05:25: настоящий луч — SpotLight по той же оси, что и видимый конус (вперёд-вниз на 24°).
-		#   Ночью, куда он упал, — там светло: видны земля, трава, зомби. Без теней (дорого для телефона).
-		var spot := SpotLight3D.new()
-		spot.light_color = Color(1.0, 0.95, 0.82)
-		spot.spot_range = 45.0
-		spot.spot_angle = 11.0
-		spot.spot_attenuation = 0.6
-		spot.light_energy = 0.0
-		spot.shadow_enabled = false
-		spot.rotation_degrees = Vector3(-24.0, 0, 0)
-		head.add_child(spot)
-		_search_lights.append(spot)
+		# ИЗМЕНЕНО 26.12.2026, 11:20 (Никита: «база открывается и виснет»): настоящий SpotLight УБРАН. Луч ходит по базе, и
+		#   у каждого предмета число ламп над ним всё время менялось. Для видеокарты «1 лампа» и «3 лампы» — РАЗНЫЕ
+		#   шейдеры, и она готовила их прямо во время игры (это и есть зависание). Вместо света — светлое пятно на земле,
+		#   которое едет за лучом (_move_pools): выглядит так же, а шейдер один на всех.
+		var pool := _make_pool(Color(1.0, 0.95, 0.82), 9.0)
+		add_child(pool)
+		_search_pools.append([head, pool])
 		_heads.append({"node": head, "base_yaw": head.rotation.y, "phase": randf() * TAU, "speed": randf_range(0.25, 0.4)})
 
 
@@ -201,18 +195,40 @@ func _build_lamps() -> void:
 		# ИЗМЕНЕНО 23.12, 23:35: ореол — ребёнок аванпоста, не фонаря (позиция пересчитана в мир через
 		#   lamp.transform * точка). Тогда сам фонарь неподвижный и склеивается со всеми фонарями.
 		add_child(_make_glow(lamp.transform * Vector3(0, 4.5, -0.85), 2.2))
-		# ИЗМЕНЕНО 24.12, 05:25: настоящий свет фонаря (ночью освещает круг земли — «видно то, что под фонарём»).
-		#   Не больше 7 фонарей с настоящим светом: у мобильной графики лимит 8 источников на один объект.
-		if _lamp_lights.size() < 7:
-			var omni := OmniLight3D.new()
-			omni.light_color = Color(1.0, 0.82, 0.55)
-			omni.omni_range = 9.0
-			omni.omni_attenuation = 1.4
-			omni.light_energy = 0.0
-			omni.shadow_enabled = false
-			omni.position = lamp.transform * Vector3(0, 4.3, -0.85)
-			add_child(omni)
-			_lamp_lights.append(omni)
+		# ИЗМЕНЕНО 26.12.2026, 11:20: вместо настоящего OmniLight — тёплый круг света на земле. Раньше свет был только у 7 фонарей
+		#   (лимит телефона), теперь светят ВСЕ: круг — это просто картинка, она почти бесплатная.
+		var pool := _make_pool(Color(1.0, 0.8, 0.5), 13.0)
+		pool.position = lamp.transform * Vector3(0, 0, -0.85) + Vector3(0, POOL_Y, 0)
+		add_child(pool)
+
+
+# КРУГ СВЕТА НА ЗЕМЛЕ (ИЗМЕНЕНО 26.12.2026, 11:20, новая функция). Плоский квадрат с мягким кругом, который СКЛАДЫВАЕТСЯ с тем, что под
+#   ним (blend_add): земля в круге становится светлее, как под лампой. Яркость ночью ставит _process через _pools.
+#   color — цвет света, size — диаметр круга в метрах.
+const POOL_Y := 0.16                 # чуть выше асфальта и дорожек, иначе круг «мигает» сквозь них
+var _pools: Array = []               # материалы кругов: ночью проявляются, днём прозрачные
+var _search_pools: Array = []        # [голова прожектора, его пятно на земле]
+
+func _make_pool(color: Color, size: float) -> MeshInstance3D:
+	var mi := _make_glow(Vector3.ZERO, size)     # та же мягкая круглая картинка, что у ореола лампы
+	var mat := (mi.mesh as QuadMesh).material as StandardMaterial3D
+	_glows.erase(mat)                            # ореол и круг светят по-разному — яркость ставим отдельно
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+	mat.albedo_color = Color(color, 0.0)
+	_pools.append(mat)
+	mi.rotation_degrees.x = -90.0                # положить на землю
+	return mi
+
+
+# ПЯТНА ПРОЖЕКТОРОВ (ИЗМЕНЕНО 26.12.2026, 11:20): каждый кадр ставим пятно туда, где луч упёрся в землю.
+#   Луч наклонён вниз на 24°, поэтому дальность = высота прожектора / tan(24° + наклон головы).
+func _move_pools() -> void:
+	for sp in _search_pools:
+		var head: Node3D = sp[0]
+		var down := deg_to_rad(24.0) - head.rotation.x
+		var far := clampf(head.position.y / tan(maxf(down, 0.1)), 4.0, 30.0)
+		var dir := Vector3(-sin(head.rotation.y), 0, -cos(head.rotation.y))
+		sp[1].position = Vector3(head.position.x, POOL_Y, head.position.z) + dir * far
 
 
 # Ореол: квадрат с мягким кругом, всегда лицом к камере (billboard), режим сложения света.
@@ -445,8 +461,8 @@ func _path_point(s: float) -> Vector3:
 func _place_tank(delta: float) -> void:
 	var p := _path_point(_tank_s)
 	var ahead := _path_point(_tank_s + 1.5)        # точка чуть впереди — куда смотреть
-	_tank.position = p
 	var dir := ahead - p
+	_tank.position = p + dir.normalized().cross(Vector3.UP) * _lane(_tank)
 	var want := atan2(-dir.x, -dir.z)              # «перед» модели — −Z
 	# поворачиваем корпус плавно (lerp_angle), чтобы на углах не было рывка
 	_tank.rotation.y = want if delta == 0.0 else lerp_angle(_tank.rotation.y, want, minf(1.0, delta * 4.0))
@@ -494,13 +510,12 @@ func _build_truck() -> void:
 	raw.append_array([Vector3(0, 0, gate_z + 6.0), Vector3(0, 0, gate_z - 1.0)])
 	raw.append_array([
 		Vector3(0, 0, 11.6),
-		Vector3(12.6, 0, 12.8), Vector3(12.6, 0, pc.z),
+		Vector3(12.6, 0, 12.8),
 	])
 	# верхняя половина кольца: от угла 0 (справа) через −90° (сзади, у штаба) до −180° (слева)
-	for k in range(1, 12):
-		var a := -PI * k / 12.0
-		raw.append(pc + Vector3(cos(a), 0, sin(a)) * r)
-	raw.append_array([Vector3(-12.6, 0, pc.z), Vector3(-12.6, 0, 12.8), Vector3(0, 0, 12.0),
+	# ИЗМЕНЕНО 26.12.2026, 13:20: круглой дороги нет — едем по прямой улице за Штабом
+	raw.append_array([Vector3(12.6, 0, pc.z - r), Vector3(-12.6, 0, pc.z - r)])
+	raw.append_array([Vector3(-12.6, 0, 12.8), Vector3(0, 0, 12.0),
 		Vector3(0, 0, gate_z - 1.0), Vector3(0, 0, gate_z + 6.0)])
 	for i in range(road_pts.size() - 1, -1, -1):
 		raw.append(road_pts[i] + Vector3(-0.9, 0, 0))
@@ -594,10 +609,10 @@ func _process(delta: float) -> void:
 	# днём лучи почти не видны, ночью — хорошо видны
 	# ИЗМЕНЕНО 24.12, 05:25: днём прожекторы и фонари ВЫКЛЮЧЕНЫ (было — слабо светились и днём)
 	var on := smoothstep(0.15, 0.6, castle.dark)
-	for sl in _search_lights:
-		sl.light_energy = 9.0 * on
-	for ll in _lamp_lights:
-		ll.light_energy = 2.2 * on
+	# ИЗМЕНЕНО 26.12.2026, 11:20: круги света вместо настоящих ламп (см. _make_pool)
+	for m in _pools:
+		m.albedo_color.a = 0.5 * on
+	_move_pools()
 	var beam_k := 0.3 * on
 	for m in _beams:
 		m.set_shader_parameter("strength", beam_k)
@@ -616,11 +631,7 @@ func _process(delta: float) -> void:
 func _update_tank(delta: float) -> void:
 	if _tank == null:
 		return
-	# у дороги к воротам танк уступает грузовику: если грузовик едет, а танк в 8 м от перекрёстка — ждёт
-	var road := Vector3(0, -castle.HILL, castle.CENTER.z + castle.SQ_FRONT + PATROL_OFF)
-	var truck_busy: bool = _truck.visible and _truck.position.z > castle._front_z(0.0) - 2.0   # ИЗМЕНЕНО 02:35: грузовик у ворот
-	if not (truck_busy and _tank.position.distance_to(road) < 8.0 and _tank.position.distance_to(road) > 3.5):
-		_tank_s += TANK_SPEED * delta
+	_tank_s += TANK_SPEED * _give_way(_tank, delta) * delta   # ИЗМЕНЕНО 26.12.2026, 13:20: разъезд (раньше — остановка у дороги)
 	_place_tank(delta)
 	if _tank_turret:
 		# башня «осматривается»: медленно водит пушкой влево-вправо
@@ -648,13 +659,13 @@ func _update_truck(delta: float) -> void:
 			_truck_t -= delta
 			if _truck_t <= 0.0:
 				_truck_state = "drive"
+				_say("truck_out")                  # завёлся и поехал
 		"drive":
 			# плавный разгон/торможение у стоянки: ближе 6 м к стоянке — скорость падает до 25%
 			var speed := TRUCK_SPEED
 			# ИЗМЕНЕНО 24.12, 03:55 (Никита: «машины не должны проезжать насквозь — видеть, что впереди»):
 			#   впереди (в 7 м по ходу) патрульный танк — грузовик ЖДЁТ, пока тот проедет.
-			if _blocked_ahead(_truck, 7.0, [_ptank]):
-				speed = 0.0
+			speed *= _give_way(_truck, delta)          # ИЗМЕНЕНО 26.12.2026, 13:20: разъезд вместо вечного ожидания
 			if not _truck_parked:
 				speed *= clampf((_truck_park_s - _truck_s) / 6.0, 0.25, 1.0)
 			_truck_s += speed * delta
@@ -663,6 +674,7 @@ func _update_truck(delta: float) -> void:
 				_truck_s = _truck_park_s
 				_truck_parked = true
 				_truck_state = "park"
+				_say("truck_stop")                 # ИЗМЕНЕНО 26.12.2026, 12:35: заехал и заглох
 				_truck_t = randf_range(6.0, 10.0)
 			if _truck_s >= total:
 				_truck.visible = false
@@ -674,7 +686,7 @@ func _update_truck(delta: float) -> void:
 	var dir := ahead - p
 	if dir.length() > 0.01:
 		_truck.rotation.y = lerp_angle(_truck.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 6.0))
-	_truck.position = p
+	_truck.position = p + (dir.normalized().cross(Vector3.UP) * _lane(_truck) if dir.length() > 0.01 else Vector3.ZERO)
 	# за воротами дорога спускается с холма
 	_truck.position.y = -castle.HILL * clampf((p.z - gate_z) / castle.SLOPE, 0.0, 1.0)
 	# ворота и шлагбаум: открыты, пока грузовик в 9 м от ворот (снаружи или внутри) и едет
@@ -690,10 +702,19 @@ func _spin_wheels(dist: float) -> void:
 
 # ИЗМЕНЕНО 24.12, 00:40: створки ворот теперь сдвижные — открывает сам castle.gd (set_gate_open)
 var _gate_open := false
+# Звук базы — только когда база на экране (Effects.play_sound общий на все вкладки)
+func _say(sound: String) -> void:
+	if castle.is_visible_in_tree():
+		preload("res://scripts/td/effects.gd").play_sound(sound)
+
+
 func _open_gate(open: bool) -> void:
 	if open == _gate_open:
 		return
 	_gate_open = open
+	_say("hangar")                               # ИЗМЕНЕНО 26.12.2026, 12:45: ворота и мотор грузовика
+	if open:
+		_say("truck_in")
 	castle.set_gate_open(open)
 	castle.set_boom_open(open)   # ИЗМЕНЕНО 24.12, 02:35: и шлагбаум
 
@@ -743,18 +764,83 @@ func _build_patrol_tank() -> void:
 	_ptank.scale = Vector3.ONE * 0.75
 	_ptank.add_child(BlobShadow.make(Vector2(4.0, 7.0), 0.45))
 	_ptank_turret = _ptank.find_child("Turret", true, false) as Node3D
-	_p_angle = randf() * TAU
+	_p_angle = randf() * 60.0
 	_p_timer = randf_range(4.0, 9.0)
 	_place_patrol()
 
 
 # Точка на кольце: центр плаца + (cos a, 0, sin a)·R. Едет против часовой → касательная (−sin a, 0, cos a).
 func _place_patrol() -> void:
-	var c: Vector3 = castle.PLAZA_CENTER
-	var r: float = castle.RING_R
-	_ptank.position = c + Vector3(cos(_p_angle), 0, sin(_p_angle)) * r
-	var dir := Vector3(-sin(_p_angle), 0, cos(_p_angle))
-	_ptank.rotation.y = atan2(-dir.x, -dir.z)
+	# ИЗМЕНЕНО 26.12.2026, 13:20: маршрут — квадрат улиц вокруг Штаба со скруглёнными углами (раньше круг).
+	#   _p_angle теперь — метры пути; после полного круга начинаем сначала.
+	if _p_path.is_empty():
+		var c: Vector3 = castle.PLAZA_CENTER
+		var r: float = castle.RING_R
+		var raw := [c + Vector3(r, 0, 0), c + Vector3(r, 0, r), c + Vector3(-r, 0, r), c + Vector3(-r, 0, -r), c + Vector3(r, 0, -r), c + Vector3(r, 0, 0)]
+		_p_path = _round_path(raw, 3.5)
+		_p_len = [0.0]
+		for i in range(1, _p_path.size()):
+			_p_len.append(_p_len[i - 1] + _p_path[i - 1].distance_to(_p_path[i]))
+	var p := _p_point(_p_angle)
+	var dir := (_p_point(_p_angle + 1.2) - p).normalized()
+	_ptank.position = p + dir.cross(Vector3.UP) * _lane(_ptank)
+	_ptank.rotation.y = lerp_angle(_ptank.rotation.y, atan2(-dir.x, -dir.z), 0.15)
+
+var _p_path: Array = []
+var _p_len: Array = []
+
+# Точка маршрута патрульного танка на s-м метре (маршрут замкнут).
+func _p_point(s: float) -> Vector3:
+	s = fposmod(s, _p_len[-1])
+	for i in range(1, _p_path.size()):
+		if s <= _p_len[i]:
+			return _p_path[i - 1].lerp(_p_path[i], (s - _p_len[i - 1]) / maxf(_p_len[i] - _p_len[i - 1], 0.001))
+	return _p_path[0]
+
+
+# ===============================================================
+# РАЗЪЕЗД МАШИН (ИЗМЕНЕНО 26.12.2026, 13:20, новые функции; Никита: «машина с машиной, танк с танком не расходятся»).
+#   Почему застревали: грузовик ждал танк, а танк ждал грузовик — оба «вежливые», и стояли вечно.
+#   Теперь два правила, как на настоящей дороге:
+#     1) ВСТРЕЧНЫЙ → никто не стоит, каждый берёт ВПРАВО (_lanes плавно растёт до 1.7 м) и проезжает мимо;
+#     2) ПОПУТНЫЙ или СБОКУ → уступает тот, кто стоит в списке _cars ПОЗЖЕ. Старший едет всегда, поэтому вечного
+#        ожидания не бывает. На всякий случай уступивший ждёт не дольше 4 с, потом объезжает справа.
+#   Возвращает множитель скорости: 0 — стоим, 0.6 — едем осторожно, 1 — свободно.
+# ===============================================================
+var _lanes := {}                     # машина → на сколько метров она сейчас правее своего маршрута
+var _waits := {}                     # машина → сколько секунд уступает
+
+func _lane(car: Node3D) -> float:
+	return _lanes.get(car, 0.0)
+
+func _give_way(car: Node3D, delta: float) -> float:
+	var cars: Array = [_ptank, _tank, _truck]        # старшинство: патруль, внешний танк, грузовик
+	var fwd := -car.global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var want := 0.0
+	var speed := 1.0
+	for o in cars:
+		if o == car or o == null or not o.visible:
+			continue
+		var to: Vector3 = o.global_position - car.global_position
+		to.y = 0.0
+		var d := to.length()
+		if d > 14.0 or d < 0.1:
+			continue
+		var facing := fwd.dot((-o.global_transform.basis.z as Vector3).normalized())
+		if facing < -0.4 and fwd.dot(to / d) > -0.3:
+			want = 1.7                                   # встречный (или ещё рядом) — держимся правее
+			speed = minf(speed, 0.6)
+		elif d < 8.0 and fwd.dot(to / d) > 0.75 and cars.find(o) < cars.find(car):
+			if _waits.get(car, 0.0) < 4.0:
+				speed = 0.0
+			else:
+				want = 1.7
+				speed = 0.6
+	_waits[car] = _waits.get(car, 0.0) + delta if speed == 0.0 else (_waits.get(car, 0.0) if want > 0.0 else 0.0)
+	_lanes[car] = move_toward(_lane(car), want, delta * 1.5)
+	return speed
 
 
 func _update_patrol_tank(delta: float) -> void:
@@ -763,9 +849,7 @@ func _update_patrol_tank(delta: float) -> void:
 	_p_timer -= delta
 	match _p_state:
 		"drive":
-			if _truck and _blocked_ahead(_ptank, 7.0, [_truck]):
-				return                                   # ИЗМЕНЕНО 03:55: впереди грузовик — танк ждёт
-			_p_angle += PATROL_SPEED / castle.RING_R * delta
+			_p_angle += PATROL_SPEED * _give_way(_ptank, delta) * delta   # ИЗМЕНЕНО 26.12.2026, 13:20: в метрах, с разъездом
 			_place_patrol()
 			# башня по ходу движения смотрит вперёд (плавно возвращается к 0)
 			_turn_turret(_ptank_turret, 0.0, delta)   # ИЗМЕНЕНО 02:40: с инерцией
@@ -1025,7 +1109,8 @@ func _build_heli() -> void:
 	_heli_tail = _heli.find_child("TailRotor", true, false) as Node3D
 	_heli.visible = false
 	_heli_t = randf_range(15.0, 40.0)
-	_heli_pad = castle.PLOTS["helipad"] + Vector3(0, 0.35, 0)
+	# ИЗМЕНЕНО 25.12, 23:30: площадка теперь при Радиовышке (castle.PAD_POS)
+	_heli_pad = castle.PAD_POS + Vector3(0, 0.35, 0)
 
 
 func _heli_edge(side: float) -> Vector3:
@@ -1050,7 +1135,7 @@ func _update_heli(delta: float) -> void:
 		"away":
 			if _heli_t > 0.0:
 				return
-			if Profile.building_level("helipad") <= 0:
+			if Profile.building_level("radio") <= 0:
 				_heli_t = 20.0
 				return
 			var side := 1.0 if randf() < 0.5 else -1.0
@@ -1149,8 +1234,8 @@ func _build_yard_people() -> void:
 	o.node.position = o.route[0]
 	_add_person(o, 0.7)
 	# грузчики: от точки склада к ближайшему зданию (у боковой улицы) и обратно
-	var pairs := [[Vector3(-8.5, 0, -19.5), Vector3(-14.2, 0, -17.5)], [Vector3(8.5, 0, -19.5), Vector3(14.2, 0, -17.5)],
-		[Vector3(9.8, 0, 7.0), Vector3(14.2, 0, 2.0)], [Vector3(-9.8, 0, 7.0), Vector3(-14.2, 0, 2.0)]]
+	var pairs := [[Vector3(-8.5, 0, -19.5), Vector3(-14.2, 0, -22.0)], [Vector3(8.5, 0, -19.5), Vector3(14.2, 0, -22.0)],
+		[Vector3(9.8, 0, 7.0), Vector3(14.2, 0, 5.0)], [Vector3(-9.8, 0, 7.0), Vector3(-14.2, 0, 5.0)]]   # ИЗМЕНЕНО 25.12, 23:30: к новым местам зданий
 	for pr in pairs:
 		var w := _make_person("worker")
 		w.route = [pr[0] + Vector3(randf_range(-0.6, 0.6), 0, 0.9), pr[1]]
@@ -1163,12 +1248,15 @@ func _add_person(p: Dictionary, speed: float) -> void:
 	p["wait"] = randf_range(0.0, 2.0)
 	p["speed"] = speed * randf_range(0.9, 1.1)
 	p["phase"] = randf() * TAU
+	Settings.extra(p.node)   # ИЗМЕНЕНО 25.12, 18:00: люди во дворе — «лишняя жизнь», на «Низкой» выключены
 	_people.append(p)
 
 
 func _update_yard_people(delta: float) -> void:
 	for p in _people:
 		var node: Node3D = p.node
+		if not node.visible:             # ИЗМЕНЕНО 25.12, 18:00: выключен на «Низкой» — не считать
+			continue
 		if p.wait > 0.0:
 			p.wait -= delta
 			for l in p.legs:

@@ -23,6 +23,8 @@ config/icon="res://assets/ui/app_icon.png"
 
 Settings="*res://scripts/ui/settings.gd"
 Profile="*res://scripts/ui/profile.gd"
+Curtain="*res://scripts/ui/curtain.gd"
+Music="*res://scripts/ui/music.gd"
 
 [display]
 
@@ -33,6 +35,10 @@ window/size/window_height_override=800
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=1
+
+[gui]
+
+theme/custom_font="res://assets/fonts/arc_font.ttf"
 
 [importer_defaults]
 

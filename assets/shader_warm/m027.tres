@@ -1,0 +1,26 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_17mhp"]
+code = "
+shader_type spatial;
+render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled;
+uniform sampler2D noise_tex : repeat_enable, filter_linear;
+uniform vec4 tint : source_color = vec4(0.17, 0.19, 0.23, 1.0);   // ИЗМЕНЕНО 03:58: тёмно-сизый, не белый
+uniform float strength = 0.0;
+void fragment() {
+	vec2 w = UV * 22.0;                          // ИЗМЕНЕНО 03:58: плоскость стала 1400 м — клочья того же размера
+	float a = texture(noise_tex, w + vec2(TIME * 0.006, TIME * 0.003)).r;
+	float b = texture(noise_tex, w * 1.6 - vec2(TIME * 0.004, -TIME * 0.005)).r;
+	// ИЗМЕНЕНО 24.12, 03:58 (Никита: «туман должен быть сплошной и окутывать всё, и за картой тоже»):
+	//   основа — СПЛОШНАЯ пелена (0.6 везде), шум только добавляет к ней плотные клубы (до 1.0).
+	float m = 0.6 + 0.4 * smoothstep(0.2, 0.9, a * 0.6 + b * 0.4);
+	ALBEDO = tint.rgb;
+	ALPHA = m * strength;
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_17mhp")
+shader_parameter/tint = Color(0.17, 0.19, 0.23, 1)
+shader_parameter/strength = 0.0

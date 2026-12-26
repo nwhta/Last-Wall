@@ -102,25 +102,22 @@ func _build_env() -> void:
 	env.fog_light_color = Color(0.45, 0.55, 0.7)
 	# ИЗМЕНЕНО 24.12, 18:00: общий вид (Look): у стены и трупов дымки нет вовсе, город вдали — в лёгкой (до 60%)
 	Look.apply(env, 25.0, 160.0, 0.6, 1.12, 1.12, 1.0)
+	# ИЗМЕНЕНО 26.12.2026, 18:40 (Никита: «в главном меню землю и модели улучшить»): модели и земля тонули в темноте. Небо оставили
+	#   синим (как решили раньше), а света втрое больше: видны бетон, ворота, форма солдат и земля.
+	env.ambient_light_color = Color(0.6, 0.56, 0.58)
+	env.ambient_light_energy = 1.3
+	env.tonemap_exposure = 1.6
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_world.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color(1.0, 0.78, 0.6)                # закатный тёплый свет сбоку
-	sun.light_energy = 1.1
+	sun.light_energy = 2.4
 	sun.rotation_degrees = Vector3(-28, -140, 0)
 	sun.shadow_enabled = true
 	_world.add_child(sun)
-	# прожекторы со стены светят вниз, на трупы
-	for x in [-6.0, 6.0]:
-		var spot := SpotLight3D.new()
-		spot.light_color = Color(1.0, 0.92, 0.75)
-		spot.light_energy = 4.0
-		spot.spot_range = 20.0
-		spot.spot_angle = 30.0
-		spot.position = Vector3(x, 7.0, 3.0)
-		spot.rotation_degrees = Vector3(-55, 180, 0)
-		_world.add_child(spot)
+	# ИЗМЕНЕНО 26.12.2026, 19:20: прожекторы (SpotLight3D) убраны. Каждый предмет попадал под 0, 1 или 2 лампы, и видеокарта готовила для него
+	#   отдельный шейдер на каждый случай: меню грузилось дольше всего остального. Света хватает от солнца и заливки.
 
 
 func _build_ground() -> void:
@@ -128,7 +125,8 @@ func _build_ground() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(200, 200)
 	g.mesh = pm
-	g.material_override = Maps._tex("t3_ground_dry_dirt", 5.0, Color(0.62, 0.58, 0.54))   # ИЗМЕНЕНО 25.12, 01:10: земля ChatGPT (задание 3)
+	g.material_override = Maps._field("t3_ground_dry_dirt", 4.0, Color(0.8, 0.74, 0.68))   # ИЗМЕНЕНО 26.12.2026, 18:40: та же земля, что в бою (трава, глина)
+	#   # ИЗМЕНЕНО 25.12, 01:10: земля ChatGPT (задание 3)
 	_world.add_child(g)
 	# лужи крови на земле
 	for k in 9:
@@ -381,12 +379,7 @@ func _build_corpses() -> void:
 	_hang_on_fence(0, Vector3(-1.6, 0, -3.0), 1.62)   # ИЗМЕНЕНО 06:55: висит на сетке животом (поза собрана по костям)
 	# (камера смотрит на +Z, поэтому на экране «право» — это −X мира)
 	# солнце светит из-за стены — повешенный в тени; подсвечиваем его тёплым светом со стороны поля
-	var lamp := OmniLight3D.new()
-	lamp.light_color = Color(1.0, 0.85, 0.65)
-	lamp.light_energy = 2.5
-	lamp.omni_range = 5.0
-	lamp.position = Vector3(-1.6, 2.4, -5.0)
-	_world.add_child(lamp)
+	# ИЗМЕНЕНО 26.12.2026, 19:20: настоящая лампа (OmniLight3D) убрана — см. _build_env
 	# под ним по сетке — кровь, на проволоке — клочья кожи и одежды
 	for k in 3:
 		_blood_quad(Vector3(-1.6 + _rng.randf_range(-0.5, 0.5), 1.1 - k * 0.3, -3.04), 0.55, k + 7, Vector2(0.6, 1.0 + k * 0.4))

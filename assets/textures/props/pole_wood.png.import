@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cxxoqmnue24ve"
-path="res://.godot/imported/pole_wood.png-1bd1632fc9b01cf0bbf0054f4d1990f2.ctex"
+path.s3tc="res://.godot/imported/pole_wood.png-1bd1632fc9b01cf0bbf0054f4d1990f2.s3tc.ctex"
+path.etc2="res://.godot/imported/pole_wood.png-1bd1632fc9b01cf0bbf0054f4d1990f2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/props/pole_wood.png"
-dest_files=["res://.godot/imported/pole_wood.png-1bd1632fc9b01cf0bbf0054f4d1990f2.ctex"]
+dest_files=["res://.godot/imported/pole_wood.png-1bd1632fc9b01cf0bbf0054f4d1990f2.s3tc.ctex", "res://.godot/imported/pole_wood.png-1bd1632fc9b01cf0bbf0054f4d1990f2.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

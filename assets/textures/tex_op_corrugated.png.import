@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c3lj1vb035wwh"
-path="res://.godot/imported/tex_op_corrugated.png-1cbaac4a7b724905579620a95bee7afb.ctex"
+path.s3tc="res://.godot/imported/tex_op_corrugated.png-1cbaac4a7b724905579620a95bee7afb.s3tc.ctex"
+path.etc2="res://.godot/imported/tex_op_corrugated.png-1cbaac4a7b724905579620a95bee7afb.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/tex_op_corrugated.png"
-dest_files=["res://.godot/imported/tex_op_corrugated.png-1cbaac4a7b724905579620a95bee7afb.ctex"]
+dest_files=["res://.godot/imported/tex_op_corrugated.png-1cbaac4a7b724905579620a95bee7afb.s3tc.ctex", "res://.godot/imported/tex_op_corrugated.png-1cbaac4a7b724905579620a95bee7afb.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

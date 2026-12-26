@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b4plhp2qn7uu1"
-path="res://.godot/imported/zm_parasite_parasiteZombie_specular.jpg-349a91e315aa5fd48ca15f1347ae4d35.ctex"
+path.s3tc="res://.godot/imported/zm_parasite_parasiteZombie_specular.jpg-349a91e315aa5fd48ca15f1347ae4d35.s3tc.ctex"
+path.etc2="res://.godot/imported/zm_parasite_parasiteZombie_specular.jpg-349a91e315aa5fd48ca15f1347ae4d35.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "cc06c0cbb38268cf898c56c19c3a4e42"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/zombies/zm_parasite_parasiteZombie_specular.jpg"
-dest_files=["res://.godot/imported/zm_parasite_parasiteZombie_specular.jpg-349a91e315aa5fd48ca15f1347ae4d35.ctex"]
+dest_files=["res://.godot/imported/zm_parasite_parasiteZombie_specular.jpg-349a91e315aa5fd48ca15f1347ae4d35.s3tc.ctex", "res://.godot/imported/zm_parasite_parasiteZombie_specular.jpg-349a91e315aa5fd48ca15f1347ae4d35.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

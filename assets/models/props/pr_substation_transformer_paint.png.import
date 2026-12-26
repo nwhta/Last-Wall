@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://n8fxot3qjsq"
-path="res://.godot/imported/pr_substation_transformer_paint.png-21c3622753a56f3274917693649bfd68.ctex"
+path.s3tc="res://.godot/imported/pr_substation_transformer_paint.png-21c3622753a56f3274917693649bfd68.s3tc.ctex"
+path.etc2="res://.godot/imported/pr_substation_transformer_paint.png-21c3622753a56f3274917693649bfd68.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "fb09213d431dcea041cdeb674af76266"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/props/pr_substation_transformer_paint.png"
-dest_files=["res://.godot/imported/pr_substation_transformer_paint.png-21c3622753a56f3274917693649bfd68.ctex"]
+dest_files=["res://.godot/imported/pr_substation_transformer_paint.png-21c3622753a56f3274917693649bfd68.s3tc.ctex", "res://.godot/imported/pr_substation_transformer_paint.png-21c3622753a56f3274917693649bfd68.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

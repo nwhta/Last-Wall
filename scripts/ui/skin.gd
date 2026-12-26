@@ -33,6 +33,15 @@ const MARGINS := {
 	# ИЗМЕНЕНО 23.12, 17:45 (отзыв Никиты:) толщина краёв — по новым картинкам: углы с болтами и жёлто-чёрная полоса
 	"button_main": [42, 24, 42, 24], "button_main_pressed": [42, 24, 42, 24],
 	"button_main_disabled": [42, 24, 42, 24], "button_green": [30, 22, 30, 22],
+	# ИЗМЕНЕНО 25.12, 19:30: картинки задания 5 («аркадный» интерфейс). Углы — скругления и заклёпки.
+	"arcade/arc_btn_blue": [27, 27, 27, 33], "arcade/arc_btn_blue_pressed": [27, 30, 27, 28],
+	"arcade/arc_btn_green": [27, 27, 27, 33], "arcade/arc_btn_green_pressed": [27, 30, 27, 28],
+	"arcade/arc_btn_red": [27, 27, 27, 33], "arcade/arc_btn_red_pressed": [27, 30, 27, 28],
+	"arcade/arc_btn_yellow": [27, 27, 27, 33], "arcade/arc_btn_yellow_pressed": [27, 30, 27, 28],
+	"arcade/arc_btn_grey": [27, 27, 27, 33], "arcade/arc_btn_grey_pressed": [27, 30, 27, 28],
+	"arcade/arc_panel_dark": [36, 36, 36, 36], "arcade/arc_panel_light": [36, 36, 36, 36],
+	"arcade/arc_wide_common": [46, 42, 46, 60], "arcade/arc_wide_rare": [46, 42, 46, 60],
+	"arcade/arc_wide_epic": [46, 42, 46, 60], "arcade/arc_wide_legend": [46, 42, 46, 60],
 	"button_red": [30, 22, 30, 22], "panel_big": [42, 86, 42, 86], "panel_small": [30, 30, 30, 30],
 }
 
@@ -60,28 +69,29 @@ static func box(name: String, pad: Vector4 = Vector4(24, 16, 24, 16), modulate: 
 	return s
 
 
-# КНОПКА. kind: "main" (дерево), "green" (собрать/построить), "red" (выход, опасное).
-# Наведение (hover) — та же картинка, но чуть светлее (modulate > 1 = ярче).
-# Нажатие — своя картинка «вдавленной» кнопки (есть только у main; у цветных — темнее).
+# КНОПКА. ИЗМЕНЕНО 25.12, 19:30 (задание 5): «пухлые» аркадные кнопки. Цвет — это сигнал игроку:
+#   "main" — синяя (обычное действие), "green" — подтвердить, "red" — опасно/выход, "yellow" — награда.
+#   Не хватает ресурсов (disabled) — серая.
+# Нажатая кнопка — своя картинка: верх на 8 px ниже и почти без «подошвы», поэтому кажется, что она утонула.
+#   Текст опускаем вместе с ней: у нажатой больше поле сверху и меньше снизу.
+const BUTTONS := {"main": "blue", "green": "green", "red": "red", "yellow": "yellow"}
+
 static func button(b: Button, kind: String = "main") -> void:
-	var base := "button_" + kind
-	var pad := Vector4(28, 12, 28, 14)
-	b.add_theme_stylebox_override("normal", box(base, pad))
-	b.add_theme_stylebox_override("hover", box(base, pad, Color(1.12, 1.1, 1.05)))
-	if kind == "main":
-		b.add_theme_stylebox_override("pressed", box("button_main_pressed", pad))
-		b.add_theme_stylebox_override("disabled", box("button_main_disabled", pad))
-	else:
-		b.add_theme_stylebox_override("pressed", box(base, pad, Color(0.8, 0.78, 0.75)))
-		b.add_theme_stylebox_override("disabled", box("button_main_disabled", pad))
-	var focus := StyleBoxEmpty.new()                  # рамку фокуса не рисуем — на телефоне не нужна
-	b.add_theme_stylebox_override("focus", focus)
-	b.add_theme_color_override("font_color", TEXT)
-	b.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.8))
-	b.add_theme_color_override("font_pressed_color", Color(0.95, 0.82, 0.55))
-	b.add_theme_color_override("font_disabled_color", Color(0.6, 0.55, 0.48))
-	b.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.02))
-	b.add_theme_constant_override("outline_size", 6)
+	var base: String = "arcade/arc_btn_" + BUTTONS.get(kind, "blue")
+	var up := Vector4(26, 10, 26, 20)
+	var down := Vector4(26, 15, 26, 15)
+	b.add_theme_stylebox_override("normal", box(base, up))
+	b.add_theme_stylebox_override("hover", box(base, up, Color(1.08, 1.08, 1.08)))
+	b.add_theme_stylebox_override("pressed", box(base + "_pressed", down))
+	b.add_theme_stylebox_override("disabled", box("arcade/arc_btn_grey", up, Color(0.8, 0.8, 0.8)))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())   # рамку фокуса не рисуем — на телефоне не нужна
+	# белый текст с тёмной обводкой читается на любом из цветов
+	b.add_theme_color_override("font_color", Color.WHITE)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_pressed_color", Color(0.92, 0.92, 0.92))
+	b.add_theme_color_override("font_disabled_color", Color(0.75, 0.75, 0.78))
+	b.add_theme_color_override("font_outline_color", Color(0.05, 0.06, 0.12))
+	b.add_theme_constant_override("outline_size", 8)
 
 
 # Кнопка-картинка без текста (шестерёнка, ×1/×2): одна картинка на все состояния, нажатие темнее
@@ -94,9 +104,12 @@ static func image_button(b: Button, name: String) -> void:
 	b.add_theme_stylebox_override("disabled", box(name, empty, Color(0.5, 0.5, 0.5)))
 
 
-# Деревянная панель с латунной рамкой (большая — окна, маленькая — таблички)
-static func panel(big: bool = true, pad: Vector4 = Vector4(44, 40, 44, 40)) -> StyleBoxTexture:
-	return box("panel_big" if big else "panel_small", pad)
+# ИЗМЕНЕНО 25.12, 19:30 (задание 5): окно — «аркадная» панель: тёмно-синяя, толстая обводка, 4 винта.
+# Одна функция на ВСЕ окна игры (настройки, здания, итоги, подсказки) — поэтому они поменялись сразу все.
+# big оставлен, чтобы не править десятки вызовов: у новой панели углы тонкие, она годится для любого размера.
+# Нижняя панель боя с полосками (game.gd) берёт прежнюю стальную рамку сама: box("panel_big").
+static func panel(_big: bool = true, pad: Vector4 = Vector4(44, 40, 44, 40)) -> StyleBoxTexture:
+	return box("arcade/arc_panel_dark", pad)
 
 
 # ===============================================================
@@ -268,9 +281,10 @@ const RES_ICONS := {"gold": "res_caps", "wood": "res_scrap", "stone": "res_concr
 # литейная → мастерская, мастерская стен → стройдвор, рынок → торговый пост,
 # каменоломня → бетонный завод, электростанция → генераторы.
 # ИЗМЕНЕНО 24.12, 01:30: иконки зданий — вырезаны из концептов ChatGPT 36–49 (крупный вид 3-го уровня, фон убран)
-const BUILDING_ICONS := {"boiler": "bld2_hq", "sawmill": "bld2_scrapyard", "foundry": "bld2_fueldepot",
-	"market": "bld2_tradepost", "ammo": "bld2_ammo", "workshop": "bld2_engineering", "lab": "bld2_lab",
-	"quarry": "bld2_concrete", "power": "bld2_generators",
-	"radio": "bld2_radio", "hospital": "bld2_hospital", "armory": "bld2_armory", "searchlight": "bld2_searchmast", "helipad": "bld2_helipad"}
+# ИЗМЕНЕНО 25.12, 23:30: ровно 8 зданий — у каждого своя аркадная иконка bld3_* (задание 6, часть C)
+const BUILDING_ICONS := {"boiler": "bld3_hq", "power": "bld3_power", "lab": "bld3_lab", "workshop": "bld3_workshop",
+	"armory": "bld3_barracks", "sawmill": "bld3_storage", "radio": "bld3_radio", "market": "bld3_trader"}
 # ИЗМЕНЕНО 23.12 00:50: вкладка «замок» → база (контейнер с флагом), «казна» → склад (дверь контейнера)
-const TAB_ICONS := {"shop": "tab_shop", "heroes": "tab_heroes", "battle": "tab_battle", "castle": "tab_base", "treasury": "tab_storage"}
+# ИЗМЕНЕНО 26.12.2026, 15:08 (Никита: «вкладки унифицировать, взять самую сочную»): образец — «Вылазки». Четыре серые иконки заменены на
+#   цветные аркадные, поэтому все пять теперь в одном стиле.
+const TAB_ICONS := {"shop": "bld3_trader", "heroes": "bld3_barracks", "battle": "tower_machinegun", "castle": "bld3_hq", "raids": "poi_factory"}   # ИЗМЕНЕНО 25.12, 23:30: склад → вылазки

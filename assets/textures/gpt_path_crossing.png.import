@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dlaocvyv4olua"
-path="res://.godot/imported/gpt_path_crossing.png-d85d9e58d1c888680c29a7ba0186825f.ctex"
+path.s3tc="res://.godot/imported/gpt_path_crossing.png-d85d9e58d1c888680c29a7ba0186825f.s3tc.ctex"
+path.etc2="res://.godot/imported/gpt_path_crossing.png-d85d9e58d1c888680c29a7ba0186825f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/gpt_path_crossing.png"
-dest_files=["res://.godot/imported/gpt_path_crossing.png-d85d9e58d1c888680c29a7ba0186825f.ctex"]
+dest_files=["res://.godot/imported/gpt_path_crossing.png-d85d9e58d1c888680c29a7ba0186825f.s3tc.ctex", "res://.godot/imported/gpt_path_crossing.png-d85d9e58d1c888680c29a7ba0186825f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

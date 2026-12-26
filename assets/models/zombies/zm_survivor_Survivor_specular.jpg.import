@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dmfpsyres2r86"
-path="res://.godot/imported/zm_survivor_Survivor_specular.jpg-488bb576f21997e955b1abba5cbb1315.ctex"
+path.s3tc="res://.godot/imported/zm_survivor_Survivor_specular.jpg-488bb576f21997e955b1abba5cbb1315.s3tc.ctex"
+path.etc2="res://.godot/imported/zm_survivor_Survivor_specular.jpg-488bb576f21997e955b1abba5cbb1315.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7d067ad78826fb11fe3b1ebb47abc9ab"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/zombies/zm_survivor_Survivor_specular.jpg"
-dest_files=["res://.godot/imported/zm_survivor_Survivor_specular.jpg-488bb576f21997e955b1abba5cbb1315.ctex"]
+dest_files=["res://.godot/imported/zm_survivor_Survivor_specular.jpg-488bb576f21997e955b1abba5cbb1315.s3tc.ctex", "res://.godot/imported/zm_survivor_Survivor_specular.jpg-488bb576f21997e955b1abba5cbb1315.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

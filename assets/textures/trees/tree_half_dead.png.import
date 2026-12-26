@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dtb1trmshkvcf"
-path="res://.godot/imported/tree_half_dead.png-bcf530b0a3f56655a061016da7e64159.ctex"
+path.s3tc="res://.godot/imported/tree_half_dead.png-bcf530b0a3f56655a061016da7e64159.s3tc.ctex"
+path.etc2="res://.godot/imported/tree_half_dead.png-bcf530b0a3f56655a061016da7e64159.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/trees/tree_half_dead.png"
-dest_files=["res://.godot/imported/tree_half_dead.png-bcf530b0a3f56655a061016da7e64159.ctex"]
+dest_files=["res://.godot/imported/tree_half_dead.png-bcf530b0a3f56655a061016da7e64159.s3tc.ctex", "res://.godot/imported/tree_half_dead.png-bcf530b0a3f56655a061016da7e64159.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -1,0 +1,12 @@
+arc_levelup.ogg | https://kenney.nl/assets/music-jingles | CC0 | jingles_HIT15.ogg | 1.163 s
+arc_pop.ogg | https://kenney.nl/assets/interface-sounds | CC0 | pluck_001.ogg | 0.102 s
+arc_xp_collect.ogg | https://kenney.nl/assets/interface-sounds | CC0 | glass_002.ogg | 0.125 s
+arc_card_rare.ogg | https://kenney.nl/assets/interface-sounds | CC0 | glass_005.ogg | 0.111 s
+arc_star.ogg | https://kenney.nl/assets/interface-sounds | CC0 | confirmation_002.ogg | 0.539 s
+arc_click.ogg | https://kenney.nl/assets/interface-sounds | CC0 | click_002.ogg | 0.01 s
+arc_card_flip.ogg | https://kenney.nl/assets/casino-audio | CC0 | card-slide-3.ogg | 0.598 s
+arc_coin.ogg | https://kenney.nl/assets/rpg-audio | CC0 | handleCoins.ogg | 0.846 s
+arc_chest_shake.ogg | https://kenney.nl/assets/rpg-audio | CC0 | metalLatch.ogg | 0.261 s
+arc_chest_open.ogg | https://kenney.nl/assets/rpg-audio | CC0 | metalClick.ogg | 0.446 s
+arc_combo.ogg | https://kenney.nl/assets/digital-audio | CC0 | highUp.ogg | 0.549 s
+arc_victory.wav | https://freesound.org/people/JoanStar/sounds/844831/ | CC0 | 4 с, кандидат для сокращения до 2–3 с, не скачан

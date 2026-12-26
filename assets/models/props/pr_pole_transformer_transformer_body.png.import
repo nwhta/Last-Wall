@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bvt0ifydx24p"
-path="res://.godot/imported/pr_pole_transformer_transformer_body.png-36366bab661b6179f7bfc92aac03306d.ctex"
+path.s3tc="res://.godot/imported/pr_pole_transformer_transformer_body.png-36366bab661b6179f7bfc92aac03306d.s3tc.ctex"
+path.etc2="res://.godot/imported/pr_pole_transformer_transformer_body.png-36366bab661b6179f7bfc92aac03306d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "16f1ca9f7e64d46c18671fb8b1f8071c"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/props/pr_pole_transformer_transformer_body.png"
-dest_files=["res://.godot/imported/pr_pole_transformer_transformer_body.png-36366bab661b6179f7bfc92aac03306d.ctex"]
+dest_files=["res://.godot/imported/pr_pole_transformer_transformer_body.png-36366bab661b6179f7bfc92aac03306d.s3tc.ctex", "res://.godot/imported/pr_pole_transformer_transformer_body.png-36366bab661b6179f7bfc92aac03306d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

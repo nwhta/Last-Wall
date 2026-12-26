@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bg18ngsl8mqn3"
-path="res://.godot/imported/t3_ground_grass_dead.png-bc36f724f9dfddedf3863ab4deefe810.ctex"
+path.s3tc="res://.godot/imported/t3_ground_grass_dead.png-bc36f724f9dfddedf3863ab4deefe810.s3tc.ctex"
+path.etc2="res://.godot/imported/t3_ground_grass_dead.png-bc36f724f9dfddedf3863ab4deefe810.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/t3_ground_grass_dead.png"
-dest_files=["res://.godot/imported/t3_ground_grass_dead.png-bc36f724f9dfddedf3863ab4deefe810.ctex"]
+dest_files=["res://.godot/imported/t3_ground_grass_dead.png-bc36f724f9dfddedf3863ab4deefe810.s3tc.ctex", "res://.godot/imported/t3_ground_grass_dead.png-bc36f724f9dfddedf3863ab4deefe810.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -150,7 +150,7 @@ func _style_button(b: Button) -> void:
 
 
 func _on_start() -> void:
-	get_tree().change_scene_to_file(GAME_SCENE)
+	Curtain.go(GAME_SCENE)   # ИЗМЕНЕНО 25.12, 18:00: через занавес
 
 
 func _on_options() -> void:

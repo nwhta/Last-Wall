@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://8fpbr1ajy2gh"
-path="res://.godot/imported/blood_splatter_1.png-097cf6e03efb127bad4ae22e78e0232e.ctex"
+path.s3tc="res://.godot/imported/blood_splatter_1.png-097cf6e03efb127bad4ae22e78e0232e.s3tc.ctex"
+path.etc2="res://.godot/imported/blood_splatter_1.png-097cf6e03efb127bad4ae22e78e0232e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/decals/blood_splatter_1.png"
-dest_files=["res://.godot/imported/blood_splatter_1.png-097cf6e03efb127bad4ae22e78e0232e.ctex"]
+dest_files=["res://.godot/imported/blood_splatter_1.png-097cf6e03efb127bad4ae22e78e0232e.s3tc.ctex", "res://.godot/imported/blood_splatter_1.png-097cf6e03efb127bad4ae22e78e0232e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

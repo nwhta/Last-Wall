@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://buhjh6wyhss4k"
-path="res://.godot/imported/tex_vest.png-2acf44b914cc3d2e1be943536bac1ae4.ctex"
+path.s3tc="res://.godot/imported/tex_vest.png-2acf44b914cc3d2e1be943536bac1ae4.s3tc.ctex"
+path.etc2="res://.godot/imported/tex_vest.png-2acf44b914cc3d2e1be943536bac1ae4.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/people/tex_vest.png"
-dest_files=["res://.godot/imported/tex_vest.png-2acf44b914cc3d2e1be943536bac1ae4.ctex"]
+dest_files=["res://.godot/imported/tex_vest.png-2acf44b914cc3d2e1be943536bac1ae4.s3tc.ctex", "res://.godot/imported/tex_vest.png-2acf44b914cc3d2e1be943536bac1ae4.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

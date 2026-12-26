@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://32wmsf2wavh3"
-path="res://.godot/imported/pr_pole_transformer_concrete_pole.png-c66edd89a7cec1e55f174d6dc688ba2c.ctex"
+path.s3tc="res://.godot/imported/pr_pole_transformer_concrete_pole.png-c66edd89a7cec1e55f174d6dc688ba2c.s3tc.ctex"
+path.etc2="res://.godot/imported/pr_pole_transformer_concrete_pole.png-c66edd89a7cec1e55f174d6dc688ba2c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1defd8ec786e6b4deb8885d50c033a0e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/props/pr_pole_transformer_concrete_pole.png"
-dest_files=["res://.godot/imported/pr_pole_transformer_concrete_pole.png-c66edd89a7cec1e55f174d6dc688ba2c.ctex"]
+dest_files=["res://.godot/imported/pr_pole_transformer_concrete_pole.png-c66edd89a7cec1e55f174d6dc688ba2c.s3tc.ctex", "res://.godot/imported/pr_pole_transformer_concrete_pole.png-c66edd89a7cec1e55f174d6dc688ba2c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

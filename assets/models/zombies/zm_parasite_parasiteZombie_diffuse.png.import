@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dwqppfdjhl8i4"
-path="res://.godot/imported/zm_parasite_parasiteZombie_diffuse.png-f5781f305465f45be8aba82c4164897d.ctex"
+path.s3tc="res://.godot/imported/zm_parasite_parasiteZombie_diffuse.png-f5781f305465f45be8aba82c4164897d.s3tc.ctex"
+path.etc2="res://.godot/imported/zm_parasite_parasiteZombie_diffuse.png-f5781f305465f45be8aba82c4164897d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f50a454738428615f7502a9b8d40de2b"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/zombies/zm_parasite_parasiteZombie_diffuse.png"
-dest_files=["res://.godot/imported/zm_parasite_parasiteZombie_diffuse.png-f5781f305465f45be8aba82c4164897d.ctex"]
+dest_files=["res://.godot/imported/zm_parasite_parasiteZombie_diffuse.png-f5781f305465f45be8aba82c4164897d.s3tc.ctex", "res://.godot/imported/zm_parasite_parasiteZombie_diffuse.png-f5781f305465f45be8aba82c4164897d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

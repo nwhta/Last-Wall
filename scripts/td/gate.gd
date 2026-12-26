@@ -17,6 +17,8 @@ var _gears: Array[Node3D] = []
 const WALL_HEIGHT := 3.0  # высота стены: на ней стоят герои
 # Модель стены из Blender (создаётся скриптом blender_scripts/castle_wall.py)
 const WALL_MODEL = preload("res://assets/models/env/env_castle_wall.glb")
+signal bumped                         # по стене ударили (не чаще 5 раз в секунду)
+var _bump_ms := 0
 var _is_destroyed := false
 var _base_x := 0.0  # исходная позиция: тряска всегда возвращает сюда (иначе ворота «уползут»)
 
@@ -44,17 +46,8 @@ func _build() -> void:
 	# ИЗМЕНЕНО 23.12, 02:30 (Last Wall): стена теперь бетонная (blender_scripts/concrete_wall.py).
 	# 1) Текстуры от ChatGPT кладём по ИМЕНИ материала из Blender (см. TEXTURES ниже).
 	_apply_textures(model)
-	# 2) Прожекторы на вышках: в точках FloodPoint_* ставим настоящий свет-конус (SpotLight3D),
-	#    направленный вперёд-вниз, на поле, — как на эскизе ночью.
-	for point in model.find_children("FloodPoint*", "Node3D", true, false):
-		var spot := SpotLight3D.new()
-		spot.light_color = Color(1.0, 0.93, 0.78)
-		spot.light_energy = 3.0
-		spot.spot_range = 30.0
-		spot.spot_angle = 28.0
-		spot.shadow_enabled = false            # тени от прожекторов дорогие для телефона
-		point.add_child(spot)
-		spot.rotation_degrees = Vector3(-25, 180, 0)   # смотрит на поле (вперёд стены = -Z) и вниз
+	# 2) ИЗМЕНЕНО 26.12.2026, 19:20: прожекторов-ламп на вышках больше нет. Зомби, входя в луч и выходя из него, требовал другой шейдер — отсюда
+	#    рывки посреди боя. Днём этот свет и так почти не был виден.
 
 
 # ИЗМЕНЕНО 23.12, 02:30: какая картинка на какой материал. Ключ — имя материала в Blender,
@@ -189,7 +182,9 @@ func take_damage(amount: float, shake: bool = true) -> void:
 		return
 	if not shake:
 		return
-	# Лёгкая тряска ворот при ударе
-	var tween := create_tween()
-	tween.tween_property(self, "position:x", _base_x + 0.08, 0.04)
-	tween.tween_property(self, "position:x", _base_x, 0.06)
+	# ИЗМЕНЕНО 26.12.2026, 13:25 (Никита: «при ударе ворота колышутся, и сквозь них видны текстуры»): стена и ворота — ОДНА цельная модель.
+	#   Мы сдвигали её всю вбок, и у краёв открывалась щель. Теперь стена стоит на месте, а силу удара показывают пыль,
+	#   бетонная крошка и лёгкая дрожь камеры (сигнал bumped ловит game.gd).
+	if Time.get_ticks_msec() - _bump_ms > 180:
+		_bump_ms = Time.get_ticks_msec()
+		bumped.emit()

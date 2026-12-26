@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "Hazard"
+cull_mode = 2
+albedo_color = Color(0.9490196, 0.717647, 0.019607844, 1)
+roughness = 0.6

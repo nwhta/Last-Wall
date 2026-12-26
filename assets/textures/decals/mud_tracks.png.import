@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ck615t7bkevuf"
-path="res://.godot/imported/mud_tracks.png-0186f728d40e04f9c0d732b9c40c9c0f.ctex"
+path.s3tc="res://.godot/imported/mud_tracks.png-0186f728d40e04f9c0d732b9c40c9c0f.s3tc.ctex"
+path.etc2="res://.godot/imported/mud_tracks.png-0186f728d40e04f9c0d732b9c40c9c0f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/decals/mud_tracks.png"
-dest_files=["res://.godot/imported/mud_tracks.png-0186f728d40e04f9c0d732b9c40c9c0f.ctex"]
+dest_files=["res://.godot/imported/mud_tracks.png-0186f728d40e04f9c0d732b9c40c9c0f.s3tc.ctex", "res://.godot/imported/mud_tracks.png-0186f728d40e04f9c0d732b9c40c9c0f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -493,6 +493,10 @@ func _build_wasteland() -> void:
 		var pool: Array = ["bush_dry", "tree_dead_oak", "tree_half_dead", "bush_green", "tree_burnt"] if dist2 < 70.0 \
 			else ["tree_oak_green", "tree_birch", "tree_poplar", "tree_pine", "tree_half_dead", "bush_green"]
 		trees.append([q, pool[rng.randi() % pool.size()]])
+	# ИЗМЕНЕНО 25.12, 18:00: на «Низкой» — половина деревьев (каждое второе). Прозрачная листва — самое дорогое для видеокарты.
+	#   Только вокруг базы: в бою ствол — препятствие для зомби, там деревья трогать нельзя.
+	if Settings.graphics == "low":
+		trees = trees.filter(func(t): return trees.find(t) % 2 == 0)
 	TreeSprites.scatter(self, trees, rng)
 
 
@@ -1037,6 +1041,8 @@ func _build_highway() -> void:
 			if rng.randf() < 0.25:
 				continue
 			var p := Vector3(x + rng.randf_range(-1.5, 1.5), 0, z0 + side * rng.randf_range(3.0, 8.0))
+			if Settings.graphics == "low":   # ИЗМЕНЕНО 25.12, 18:00: на «Низкой» шоссе пустое — это десятки моделей вдали
+				continue
 			var car := _wreck(p, side, rng)
 		x += rng.randf_range(5.5, 9.0)
 	# ИЗМЕНЕНО 25.12, 01:45 (Никита: «на хайвее нет разбитых машин, открытых багажников, рюкзаков, вещей; нарисовать
@@ -1134,8 +1140,7 @@ func _wreck(p: Vector3, side: float, rng: RandomNumberGenerator) -> Node3D:
 const WANDER_MODELS := ["res://assets/models/zombies/zm_parasite.glb", "res://assets/models/zombies/zm_skeleton.glb", "res://assets/models/zombies/zm_survivor.glb"]
 
 func _spawn_wanderer(area: Rect2, k: int) -> void:
-	if Settings.graphics == "low" and k % 3 != 0:
-		return
+	# ИЗМЕНЕНО 25.12, 18:00: на «Низкой» бродячие зомби выключены совсем (было: каждый третий) — см. Settings.extra
 	var body: Node3D = load(WANDER_MODELS[k % 3]).instantiate()
 	body.rotation.y = PI                            # модели Mixamo смотрят назад
 	var root := Node3D.new()
@@ -1162,12 +1167,15 @@ func _spawn_wanderer(area: Rect2, k: int) -> void:
 		anim.seek(_rng.randf() * 2.0, true)
 	var start := Vector3(area.position.x + _rng.randf() * area.size.x, 0, area.position.y + _rng.randf() * area.size.y)
 	root.position = start
+	Settings.extra(root)
 	_wanderers.append({"node": root, "area": area, "target": start, "speed": _rng.randf_range(0.35, 0.55)})
 
 
 func _update_wanderers(delta: float) -> void:
 	for w in _wanderers:
 		var node: Node3D = w.node
+		if not node.visible:             # ИЗМЕНЕНО 25.12, 18:00: выключен на «Низкой» — не считать
+			continue
 		var to: Vector3 = w.target - node.position
 		to.y = 0.0
 		if to.length() < 0.4:

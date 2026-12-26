@@ -247,7 +247,7 @@ Castle is locked,Base is locked,База закрыта
 Tap a plot to build or upgrade,Tap a plot to build or upgrade,Нажми на площадку: строить и улучшать
 Coming soon,Coming soon,Скоро
 "Here you will buy tower skins, chests and boosters.","Here you will buy turret skins, crates and boosters.","Здесь будут облики турелей, ящики и ускорители."
-Heroes will stand on the wall instead of towers and level up between runs.,Survivors will stand on the wall instead of turrets and level up between runs.,Выжившие встанут на стену вместо турелей и будут расти между забегами.
+Heroes will stand on the wall instead of towers and level up between runs.,Survivors go on raids and grow stronger from run to run.,Выжившие ходят в вылазки и растут от раза к разу.
 Rating,Rating,Рейтинг
 Global level,Global level,Глобальный уровень
 Runs played,Runs played,Сыграно забегов
@@ -281,7 +281,7 @@ Sawmill,Scrap Yard,Склад металлолома
 Cuts wood every hour.,Collects scrap every hour.,Собирает металлолом каждый час.
 Foundry,Fuel Depot,Топливный склад
 Smelts metal every hour.,Makes fuel every hour.,Гонит топливо каждый час.
-Market,Trading Post,Торговый пост
+Market,Trader,Торговец
 Trades and brings coins every hour.,Trades and brings caps every hour.,Торгует и приносит крышки каждый час.
 Ammo Factory,Ammo Workshop,Патронный цех
 Better shells and bullets: +5% damage for all towers per level.,Better shells and bullets: +8% damage for all turrets per level.,Лучше снаряды и пули: +8% урона всем турелям за уровень.
@@ -428,3 +428,205 @@ Only the railgun and the cannon pierce the armour; small bullets barely scratch 
 Only the flak cannon and the machine gun can reach it.,Only the flak cannon and the machine gun can reach it.,Достать его могут только зенитка и пулемёт.
 Low HP — kill it before it gets into spitting range.,Low HP — kill it before it gets into spitting range.,"Мало HP — убей, пока он не подошёл на дальность плевка."
 Kill it far from the wall — the acid burst hurts everything nearby.,Kill it far from the wall — the acid burst hurts everything nearby.,Убивай подальше от стены — кислотный взрыв бьёт всех рядом.
+VICTORY,VICTORY,ПОБЕДА
+DEFEAT,DEFEAT,ПОРАЖЕНИЕ
+%.1f m/s,%.1f m/s,%.1f м/с
+%.1f s,%.1f s,%.1f с
+Flies.,Flies.,Летает.
+Workshop,Workshop,Мастерская
+Barracks,Barracks,Казарма
+Storehouse,Storehouse,Склад
+Raids,Raids,Вылазки
+HQ_DESC,Command post and heart of the base. No building can be higher than the HQ.,Командный пункт и сердце базы. Ни одно здание не может быть выше Штаба.
+HQ_CAP,Now other buildings can reach level %d.,Сейчас другие здания можно улучшать до уровня %d.
+NEED_HQ,Upgrade the HQ to level %d first,Сначала улучши Штаб до уровня %d
+POWER_DESC,Generators power the whole base and make fuel. More power — faster production and faster turrets.,Генераторы дают ток всей базе и гонят топливо. Больше тока — быстрее производство и скорострельнее турели.
+WORKSHOP_DESC,Per level: +170 wall HP and +8% damage for all turrets.,За уровень: +170 HP стене и +8% урона всем турелям.
+BARRACKS_DESC,A turret is ready at the start of battle (level 3: two). After each wave the wall is repaired by 5% per level. Opens Survivors.,Турель стоит уже в начале боя (на 3 уровне — две). После каждой волны стена чинится на 5% за уровень. Открывает «Выживших».
+STOREHOUSE_DESC,Collects scrap and makes concrete every hour. All base supplies are kept here.,Каждый час собирает металлолом и делает бетон. Здесь лежат все запасы базы.
+RADIO_DESC,Per level: +1 card reroll and +5% turret range. Once per battle calls an air strike. Opens Raids.,За уровень: +1 переброс карт и +5% дальности турелей. Раз за бой вызывает авиаудар. Открывает «Вылазки».
+NEED_BUILDING,Build this first: %s,Сначала построй: %s
+RAIDS_ABOUT,"Clear the rooms, choose skills, beat the bosses. Old-world parts upgrade your buildings above level 1.","Зачищай комнаты, выбирай навыки, бей боссов. Детали старого мира нужны, чтобы улучшать здания выше 1 уровня."
+REFUND,The base was rebuilt. Returned: %s,База перестроена. Вернулось: %s
+USES_POWER,Uses power: %d,Потребляет ток: %d
+Sarge,Sarge,Сарж
+Hawk,Hawk,Хоук
+Roxy,Roxy,Рокси
+Big Joe,Big Joe,Большой Джо
+Doc,Doc,Док
+Rex,Rex,Рекс
+SHOP_ABOUT,"Supply crates, resources, hero tokens and boosters — all for caps.","Ящики снабжения, ресурсы, жетоны героев и усилители — всё за крышки."
+Double XP,XP x2,Опыт x2
+Reroll,Reroll,Перекрутка
+Second chance,Second chance,Второй шанс
+Legendary,Legendary,Легендарная
+HERO_SARGE,"Machine gunner. Steady fire, easy to play.","Пулемётчик. Ровный огонь, играть проще всего."
+HERO_ROXY,"Mechanic. Fast weak bullets, and a drone always helps her.","Механик. Пули слабые, но частые, и ей всегда помогает дрон."
+HERO_BIGJOE,Demolition man. Every shot explodes.,Подрывник. Каждый выстрел взрывается.
+HERO_DOC,Chemist. A short stream of acid burns and slows everyone in it.,"Химик. Короткая струя кислоты жжёт и замедляет всех, кто в ней."
+HERO_HAWK,"Sniper. Rare shots from afar, through several zombies.","Снайпер. Редкие выстрелы издалека, сразу сквозь нескольких."
+HERO_REX,"Guard dog. Fast, bites everyone in front of him.","Сторожевой пёс. Быстрый, кусает всех, кто перед ним."
+ULT_NAME_sarge,Barrage,Шквал
+ULT_NAME_roxy,Turret drone,Дрон-турель
+ULT_NAME_bigjoe,Bombing run,Бомбёжка
+ULT_NAME_doc,Toxic cloud,Ядовитое облако
+ULT_NAME_hawk,Piercing shot,Выстрел насквозь
+ULT_NAME_rex,Fierce bark,Грозный лай
+ULT_SARGE,"4 seconds of fire in all directions, more than twice as fast.","4 секунды огня во все стороны, более чем вдвое быстрее."
+ULT_ROXY,Three drones fight beside her for 10 seconds.,Три дрона 10 секунд дерутся рядом с ней.
+ULT_BIGJOE,Bombs fall on the strongest zombies.,Бомбы падают на самых сильных зомби.
+ULT_DOC,A cloud around him poisons and slows zombies for 8 seconds.,Облако вокруг него 8 секунд травит и замедляет зомби.
+ULT_HAWK,Bullets in all directions go through everyone.,Пули во все стороны пробивают всех насквозь.
+ULT_REX,All zombies freeze for a few seconds.,Все зомби замирают на пару секунд.
+STAT_DAMAGE,Damage,Урон
+STAT_ULT,Super damage,Урон суперудара
+STAT_TOWERS,"Turret speed, +%","Скорость турелей, +%"
+STAT_REPAIR,"Wall repair, HP/s","Ремонт стены, HP/с"
+STAT_SLOW,"Slowdown, s","Замедление, с"
+STAT_CRIT,"Double damage chance, %","Шанс двойного урона, %"
+STAT_STUN,"Stun, s","Оглушение, с"
+SQUAD,On the wall,На стене
+Empty slot,Empty slot,Свободно
+BARRACKS_LV,Barracks level %d,Казарма ур. %d
+MAX,MAX,МАКС
+NEED_BARRACKS,Upgrade the Barracks to level %d,Улучши Казарму до уровня %d
+NEED_TOKENS,Not enough tokens,Не хватает жетонов
+NEED_CAPS,Not enough caps,Не хватает крышек
+CALL_HERO,Recruit,Позвать на базу
+TO_WALL,Put on the wall,Поставить на стену
+TO_BENCH,Remove from the wall,Снять со стены
+CRIT!,CRIT!,КРИТ!
+Daily,Daily,Сегодня
+Crates,Crates,Ящики
+Resources,Supplies,Ресурсы
+Tokens,Tokens,Жетоны
+Boosters,Boosters,Усилители
+Supply crate,Supply crate,Обычный ящик
+Rare crate,Rare crate,Редкий ящик
+Epic crate,Epic crate,Эпический ящик
+SHOP_TIMER,New offers in %d h %d min,Обновится через %d ч %d мин
+SOLD,Sold,Куплено
+TOKENS_N,tokens: %d,жетоны: %d
+OWNED_N,owned: %d,в запасе: %d
+SHOP_NOTE_crates,Inside: tokens of one random hero and supplies. Booster chance: 10% / 35% / 100%. Epic holds only rare heroes or better.,Внутри жетоны одного случайного героя и ресурсы. Шанс усилителя: 10% / 35% / 100%. В эпическом герои не ниже редкого.
+SHOP_NOTE_boost,Tap a booster during the battle. It works until the end of that battle.,Нажми на усилитель во время боя. Он действует до конца этого боя.
+SHOP_NOTE_tokens,Tokens raise hero levels. Raid bosses drop them too.,За жетоны герои растут в уровне. Их дают и боссы в вылазках.
+BOOST_XP_ON,XP x2 until the end of battle,Опыт x2 до конца боя
+BOOST_REROLL_ON,+3 card rerolls,+3 перекрутки карт
+BOOST_SECOND_ON,The wall will rise again once,Стена один раз восстановится
+HERO_SOON,Joins raids in a next update,Скоро пойдёт в вылазки
+STAT_HP,Health,Здоровье
+POI_factory,Factory,Завод
+POI_hospital,Hospital,Больница
+POI_military,Military base,Военная база
+POI_airport,Airport,Аэропорт
+POI_READY,"3 floors, 3 bosses","3 этажа, 3 босса"
+RAID_GO,To the factory,На завод
+BOSS,BOSS,БОСС
+DOOR_OPEN,The door is open,Дверь открыта
+SKILL_PICK,Level %d — choose a skill,Уровень %d — выбери навык
+RAID_WON,Factory cleared!,Завод зачищен!
+RAID_LOST,The hero is down,Герой упал
+RAID_STATS,Rooms cleared: %d    Killed: %d,Комнат пройдено: %d    Убито: %d
+RAID_AGAIN,Again,Ещё раз
+PART_chip,Microchip,Микросхема
+PART_motor,Motor,Мотор
+PART_battery,Battery,Аккумулятор
+PART_weapon,Gun part,Деталь оружия
+PART_antenna,Antenna,Антенна
+PARTS_FROM_RAIDS,Parts are found in raids.,Детали добывают в вылазках.
+SK_DAMAGE,"Bigger caliber","Калибр"
+SK_DAMAGE_T,"Bullet damage +{v}%.","Урон пуль +{v}%."
+SK_RATE,"Rate of fire","Скорострельность"
+SK_RATE_T,"Shoots {v}% faster.","Стреляет на {v}% быстрее."
+SK_SPEED,"Light boots","Лёгкие ботинки"
+SK_SPEED_T,"Runs {v}% faster.","Бегает на {v}% быстрее."
+SK_MAXHP,"Vest","Бронежилет"
+SK_MAXHP_T,+{v} blue hearts on top. They are lost first and do not heal.,"{v} синих сердца сверху. Теряются первыми, не лечатся."
+SK_CRIT,"Weak spot","Слабое место"
+SK_CRIT_T,"{v}% chance of double damage.","Шанс {v}% нанести двойной урон."
+SK_MULTISHOT,"Extra barrel","Ещё ствол"
+SK_MULTISHOT_T,"+{v} bullet per shot.","+{v} пуля за выстрел."
+SK_SIDE,"Fan","Веер"
+SK_SIDE_T,"Two more bullets to the sides, {v}% damage.","Ещё две пули по бокам, {v}% урона."
+SK_PIERCE,"Piercing","Насквозь"
+SK_PIERCE_T,"The bullet goes through {v} more zombie.","Пуля пробивает ещё {v} зомби."
+SK_RICOCHET,"Ricochet","Рикошет"
+SK_RICOCHET_T,"The bullet jumps to {v} more zombie, 70% damage.","Пуля отскакивает ещё в {v} зомби, 70% урона."
+SK_FIRE,"Incendiary","Зажигательные"
+SK_FIRE_T,"Sets on fire: {v} damage per second, 2.5 s.","Поджигает: {v} урона в секунду, 2,5 с."
+SK_GRENADE,"Grenades","Гранаты"
+SK_GRENADE_T,"Throws a grenade every 3 s of fire (level 2: 1.7 s).","Каждые 3 с стрельбы — граната (на 2 уровне — 1,7 с)."
+SK_DRONE,"Drone","Дрон"
+SK_DRONE_T,"A drone shoots by itself, {v}% of your damage.","Дрон стреляет сам, {v}% твоего урона."
+SK_VAMPIRE,"Vampire","Вампир"
+SK_VAMPIRE_T,Every {v} kills: +1 heart.,Каждые {v} убитых: +1 сердце.
+SK_ICE,"Ice","Лёд"
+SK_ICE_T,"Slows by {v}% for 2 s (bosses: half).","Замедляет на {v}% на 2 с (боссов — вдвое слабее)."
+SK_SHOCK,"Lightning","Молния"
+SK_SHOCK_T,"Sometimes hits two more nearby, {v}% damage.","Иногда бьёт током ещё двоих рядом, {v}% урона."
+SK_SHIELD,"Shield","Щит"
+SK_SHIELD_T,"Absorbs one hit. Recharges in {v} s.","Гасит один удар целиком. Новый щит через {v} с."
+SK_MINE,"Mines","Мины"
+SK_MINE_T,"Drops a mine every {v} s while running.","На бегу роняет мину раз в {v} с."
+SK_EXECUTE,"Executioner","Палач"
+SK_EXECUTE_T,"+{v}% damage to those below 30% health.","+{v}% урона тем, у кого меньше 30% здоровья."
+SK_MEDKIT,"Medkit","Аптечка"
+SK_MEDKIT_T,+{v} hearts right now.,Сразу +{v} сердца.
+SK_PUSH,"Push","Толчок"
+SK_PUSH_T,"Bullets push zombies back.","Пули отталкивают зомби."
+SK_RAGE,"Rage","Ярость"
+SK_RAGE_T,4 hearts or fewer: shoots {v}% faster.,Осталось 4 сердца или меньше — стреляет на {v}% быстрее.
+SK_ARMOR,"Steel plate","Стальная пластина"
+SK_ARMOR_T,{v}% chance that a hit takes nothing.,"Шанс {v}%, что удар не отнимет сердце."
+SK_MAGNET,"Experience","Опыт"
+SK_MAGNET_T,"+{v}% XP.","Опыта на {v}% больше."
+SK_DASH,"Adrenaline","Адреналин"
+SK_DASH_T,"After a wound runs {v}% faster for 1.5 s.","После раны 1,5 с бежит на {v}% быстрее."
+SK_POISON,"Poison","Яд"
+SK_POISON_T,"{v} damage per second for 5 s.","{v} урона в секунду, 5 с."
+SK_BURST,"Explosive tips","Разрывные"
+SK_BURST_T,"{v}% chance that a hit explodes.","Шанс {v}%, что попадание взорвётся."
+SK_LUCK,"Luck","Удача"
+SK_LUCK_T,"Parts and medkits {v}% more often.","Детали и аптечки на {v}% чаще."
+SK_SECOND,"Second wind","Второе дыхание"
+SK_SECOND_T,Once per raid you rise with {v} hearts.,Раз за вылазку встаёшь с {v} сердцами.
+ROOM_N,Floor %d · room %d / %d,Этаж %d · комната %d / %d
+STAGE_N,Floor %d,Этаж %d
+BOSS_1,BOSS: FOREMAN,БОСС: БРИГАДИР
+BOSS_2,BOSS: CHEMIST,БОСС: ХИМИК
+BOSS_3,BOSS: FURNACE,БОСС: ПЕЧЬ
+PARTS_ABOUT,Parts upgrade base buildings above level 1.,Детали нужны для зданий базы выше 1 уровня.
+RAID_LOOT_LOST,All loot from this raid is lost,Вся добыча этой вылазки пропала
+BOSS_4,BOSS: BUTCHER,БОСС: МЯСНИК
+BOSS_5,BOSS: ELECTRICIAN,БОСС: ЭЛЕКТРИК
+BOSS_6,BOSS: PRESS,БОСС: ПРЕСС
+BOSS_7,BOSS: ALPHA,БОСС: ВОЖАК
+BOSS_8,BOSS: SAPPER,БОСС: САПЁР
+BOSS_9,BOSS: BROOD MOTHER,БОСС: МАТКА
+RAID_LEAVE_WARN,Leave now and you lose the loot,Уйдёшь сейчас — добыча пропадёт
+SK_BANDAGE,Bandage,Перевязка
+SK_BANDAGE_T,Cleared a room unhurt: +{v} heart.,Прошёл комнату без ран: +{v} сердце.
+SK_TRANSFUSION,Transfusion,Переливание
+SK_TRANSFUSION_T,Killed a boss: +{v} hearts.,Убил босса: +{v} сердец.
+SK_REGEN,Vitality,Живучесть
+SK_REGEN_T,Every {v} s of fighting: +1 heart.,Каждые {v} с боя: +1 сердце.
+SK_TRAIL,Fire trail,Огненный след
+SK_TRAIL_T,"Leaves fire behind while running, {v} damage per second.","На бегу оставляет огонь, {v} урона в секунду."
+SK_SAW,Saws,Пилы
+SK_SAW_T,"Two saws circle around you, {v}% of your damage.","Две пилы кружат вокруг тебя, {v}% твоего урона."
+SK_FROST,Frost,Мороз
+SK_FROST_T,Every 8 s a cold wave slows everyone near by {v}%.,Каждые 8 с волна холода замедляет всех рядом на {v}%.
+SK_BACK,Rear guard,Тыл
+SK_BACK_T,One more bullet flies backwards.,Ещё одна пуля летит назад.
+SK_DECOY,Decoy,Приманка
+SK_DECOY_T,"Every {v} s puts a dummy, enemies run to it.","Каждые {v} с ставит манекен, враги бегут к нему."
+STAT_HEARTS,Hearts,Сердца
+STAT_RANGE,"Range, m","Дальность, м"
+RAID_HEAL,Medical post,Медпост
+RAID_HEALED,+%d hearts,+%d сердец
+RAID_EMPTY,Empty,Пусто
+RAID_PICK,Who goes?,Кто идёт?
+RAID_RANK,Difficulty %d: enemies are stronger by %d%%,Сложность %d: враги сильнее на %d%%
+RAID_CAPS,Caps,Крышки
+ROOM_HEAL,Floor %d · medical post,Этаж %d · медпост

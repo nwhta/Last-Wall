@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://vncp3ft8m8yw"
-path="res://.godot/imported/gpt_path_strip_mud_road.png-753263767814814ae46e204fd2439050.ctex"
+path.s3tc="res://.godot/imported/gpt_path_strip_mud_road.png-753263767814814ae46e204fd2439050.s3tc.ctex"
+path.etc2="res://.godot/imported/gpt_path_strip_mud_road.png-753263767814814ae46e204fd2439050.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/gpt_path_strip_mud_road.png"
-dest_files=["res://.godot/imported/gpt_path_strip_mud_road.png-753263767814814ae46e204fd2439050.ctex"]
+dest_files=["res://.godot/imported/gpt_path_strip_mud_road.png-753263767814814ae46e204fd2439050.s3tc.ctex", "res://.godot/imported/gpt_path_strip_mud_road.png-753263767814814ae46e204fd2439050.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

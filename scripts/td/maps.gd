@@ -13,6 +13,7 @@
 # Всё рисуется из простых фигур (как раньше лес) — позже заменим моделями по скетчам.
 extends RefCounted
 const Blockers = preload("res://scripts/td/blockers.gd")   # ИЗМЕНЕНО 24.12, 20:00: препятствия для зомби
+const MeshMerge = preload("res://scripts/castle/mesh_merge.gd")
 const GrassField = preload("res://scripts/castle/grass_field.gd")   # ИЗМЕНЕНО 24.12, 02:50
 
 const ORDER := ["forest", "caves", "snow", "swamp"]
@@ -30,9 +31,9 @@ const ORDER := ["forest", "caves", "snow", "swamp"]
 const MAPS := {
 	# ИЗМЕНЕНО 24.12, 19:20: когда солнце наконец засветило сверху, земля стала «апельсиновой» — тёплое
 	#   солнце × охристая текстура. Солнце нейтральнее, земля чуть серее (пыльный пригород, а не пустыня).
-	"forest": {"name": "Dark Forest", "ground": Color(0.56, 0.55, 0.5), "sky": Color(0.2, 0.22, 0.24),
+	"forest": {"name": "Dark Forest", "ground": Color(0.7, 0.73, 0.75), "sky": Color(0.2, 0.22, 0.24),
 		"ambient": Color(0.5, 0.55, 0.62), "sun": Color(0.95, 0.92, 0.86), "fog": Color(0.3, 0.32, 0.34), "fog_density": 0.006,
-		"spawn": "wide", "slow": 1.0, "edge_z": -33.0, "ground_tex": "t3_ground_dry_dirt", "ground_tile": 6.0},   # ИЗМЕНЕНО 24.12, 22:55: земля от ChatGPT (задание 3)
+		"spawn": "wide", "slow": 1.0, "edge_z": -33.0, "ground_tex": "t7_ground_field", "ground_tile": 9.0},   # ИЗМЕНЕНО 24.12, 22:55: земля от ChatGPT (задание 3)
 	"caves": {"name": "Stone Caves", "ground": Color(0.6, 0.58, 0.55), "sky": Color(0.18, 0.18, 0.2),
 		"ambient": Color(0.55, 0.58, 0.66), "sun": Color(0.95, 0.85, 0.7), "fog": Color(0.25, 0.26, 0.3), "fog_density": 0.006,
 		"spawn": "cave", "slow": 1.0, "edge_z": -33.0, "ground_tex": "tex_gravel", "ground_tile": 3.0},
@@ -93,19 +94,22 @@ static func _setup_light(game: Node3D, map: Dictionary) -> void:
 		env.ambient_light_color = map.ambient
 		# ИЗМЕНЕНО 24.12, 18:30 (Никита: «туманка, пластиково»): заливка 0.65 → 0.55 (солнце светило снизу — см. ниже),
 		#   теперь тени темнее освещённых мест — появился объём.
-		env.ambient_light_energy = 0.55   # ИЗМЕНЕНО 18:30: тени не «чёрные дыры»
+		# ИЗМЕНЕНО 26.12.2026, 12:00 (Никита: «землю в бою не прорисовал»): картинка на земле БЫЛА, но из-за слабого света её не видно —
+		#   поле казалось чёрным. Заливка 0.55 → 1.0, солнце (ниже) 1.2 → 2.1: видны земля, трава и сами зомби.
+		env.ambient_light_energy = 1.0
 		env.fog_light_color = map.fog
 		env.glow_enabled = true                      # вспышки выстрелов, огонь, эфир «светятся»
 		env.glow_intensity = 0.8
 		env.glow_hdr_threshold = 0.9
 		# ИЗМЕНЕНО 24.12, 18:00: общий вид (Look): туман только ДАЛЬШЕ 40 м (поле боя чистое), к 150 м —
 		#   полностью цвет фона (край земли не виден); AgX + контраст + насыщенность. map.fog_density больше не нужен.
-		Look.apply(env, 45.0, 160.0, 1.0, 1.1, 1.0, 1.0)
+		# ИЗМЕНЕНО 26.12.2026, 12:15: яркость кадра (последнее число) 1.0 → 1.5 — на телефоне днём поле было почти чёрным
+		Look.apply(env, 45.0, 160.0, 1.0, 1.1, 1.05, 1.5)
 		env_node.environment = env
 	var sun := game.get_node_or_null("Sun") as DirectionalLight3D
 	if sun:
 		sun.light_color = map.sun
-		sun.light_energy = 1.2    # ИЗМЕНЕНО 24.12, 18:30 (солнце теперь светит сверху — сильнее не нужно)
+		sun.light_energy = 2.1    # ИЗМЕНЕНО 24.12, 18:30 (солнце теперь светит сверху — сильнее не нужно)
 		# ИЗМЕНЕНО 24.12, 18:20 — ГЛАВНЫЙ БАГ «мутной» картинки боя: солнце из main.tscn светило СНИЗУ ВВЕРХ
 		#   (направление y = +0.67). Земля, стены и зомби не получали солнечного света вообще — только слабую
 		#   заливку, поэтому всё было тёмным и плоским, а теней почти не было.
@@ -128,7 +132,7 @@ static func _paint_ground(game: Node3D, map: Dictionary, rng: RandomNumberGenera
 		ground.mesh = big
 		ground.material_override = _mat(map.ground, 1.0)
 		if map.has("ground_tex"):   # ИЗМЕНЕНО 23.12, 02:50 (Last Wall): земля с картинкой, оттенок = цвет карты
-			ground.material_override = _tex(map.ground_tex, map.ground_tile, map.ground)
+			ground.material_override = _field(map.ground_tex, map.ground_tile, map.ground)
 			return                  # пятна-диски не нужны: у текстуры свои пятна и трещины
 	for k in 40:
 		var r := rng.randf_range(1.2, 3.5)
@@ -440,6 +444,11 @@ static func _build_suburb(game: Node3D, map: Dictionary, rng: RandomNumberGenera
 	for k in 8:
 		var side := -1.0 if k % 2 == 0 else 1.0
 		_add_car(game, Vector3(side * rng.randf_range(4.8, 12.0), 0, rng.randf_range(-29, -5)), rng, false)
+	# ИЗМЕНЕНО 26.12.2026, 15:08: зомби теперь лазают (enemy.gd → _climb_look), поэтому одну машину, блок и две бочки ставим прямо на их пути
+	_add_car(game, Vector3(rng.randf_range(1.6, 3.2) * (1.0 if rng.randf() < 0.5 else -1.0), 0, rng.randf_range(-21, -14)), rng, false)
+	_add_barrier(game, Vector3(rng.randf_range(-4.5, 4.5), 0, rng.randf_range(-11.5, -9.5)), rng.randf_range(-0.3, 0.3))
+	for k in 2:
+		_add_barrel(game, Vector3((-1 if k % 2 else 1) * rng.randf_range(1.0, 5.0), 0, rng.randf_range(-26, -8)), rng, false)
 	for k in 6:
 		_add_barrier(game, Vector3((-1 if k % 2 else 1) * rng.randf_range(6.0, 12.5), 0, rng.randf_range(-27, -3)), rng.randf_range(-0.6, 0.6))
 	for k in 10:
@@ -586,6 +595,24 @@ static func _tex(file: String, tile: float, tint: Color = Color.WHITE) -> Standa
 	return m
 
 
+# ЗЕМЛЯ ПОЛЯ (ИЗМЕНЕНО 26.12.2026, 12:30, новая функция; Никита: «земля в бою не прорисована»).
+#   Почему раньше казалась одним цветом: картинка земли очень ровная, и с высоты камеры мелкие камешки сливаются.
+#   Глазу нужны КРУПНЫЕ пятна. Поэтому смешиваем три картинки по «маске» (ground_mask.png — три чёрно-белых узора в одном файле):
+#     красный  — где сухая трава, зелёный — где светлее и темнее (пятна в 10–20 м), синий — где сырая глина.
+#   Почему быстрее: старый способ (трипланарный) читал картинку с трёх сторон, а земля плоская — хватает одного взгляда сверху.
+#   file, tile, tint — главная картинка, сколько метров она занимает и её оттенок.
+static func _field(file: String, tile: float, tint: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://scripts/td/field.gdshader")
+	m.set_shader_parameter("dirt", load("res://assets/textures/%s.png" % file))
+	m.set_shader_parameter("grass", load("res://assets/textures/t3_ground_grass_dead.png"))
+	m.set_shader_parameter("mud", load("res://assets/textures/t7_ground_mud.png"))   # ИЗМЕНЕНО 26.12.2026, 12:45: грязь с лужами (ChatGPT)
+	m.set_shader_parameter("mask", load("res://assets/textures/ground_mask.png"))
+	m.set_shader_parameter("tile", tile)
+	m.set_shader_parameter("tint", tint)
+	return m
+
+
 static func _box(game: Node3D, size: Vector3, pos: Vector3, mat: Material, rot_y: float = 0.0) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	var b := BoxMesh.new()
@@ -620,7 +647,6 @@ static func _add_car(game: Node3D, pos: Vector3, rng: RandomNumberGenerator, sno
 	root.position = pos
 	root.rotation.y = rng.randf_range(-0.6, 0.6) + (PI if rng.randf() < 0.5 else 0.0)
 	game.add_child(root)
-	Blockers.add_rect(pos, Vector2(1.9, 4.3), root.rotation.y)   # ИЗМЕНЕНО 24.12, 20:00: машину обходят
 	var paint := _mat(CAR_COLORS[rng.randi() % CAR_COLORS.size()], 0.7)
 	var rust := _tex("tex_metal_rust", 1.5, Color(0.8, 0.7, 0.6))
 	var glass := _mat(Color(0.08, 0.1, 0.12), 0.2)
@@ -649,13 +675,27 @@ static func _add_car(game: Node3D, pos: Vector3, rng: RandomNumberGenerator, sno
 	if flipped:
 		root.rotation.z = PI
 		root.position.y = 1.5 + lift
+	# ИЗМЕНЕНО 26.12.2026, 15:08: по машине можно пройти: багажник и капот ниже, крыша выше; перевёрнутая — ровное днище. Детали машины склеиваем
+	#   в один предмет, чтобы она могла качаться под зомби, а рисовалась по-прежнему за несколько команд.
+	var segs := [[-2.2, 2.2, 1.5]] if flipped else [[-2.2, -1.2, lift + 0.6], [-1.2, 0.8, lift + 1.15], [0.8, 2.2, lift + 0.62]]
+	Blockers.add_rect(pos, Vector2(1.9, 4.3), root.rotation.y, {"kind": "car", "node": root, "segs": segs, "max": 2})
+	_keep_apart(game, root)
+
+
+# Не склеивать предмет с землёй и домами: он будет двигаться (mesh_merge.gd пропускает всё, что лежит в метаданных)
+static func _keep_apart(game: Node3D, n: Node3D) -> void:
+	if n.get_child_count() > 0:
+		MeshMerge.merge_static(n)
+	var list: Array = game.get_meta("moving", [])
+	list.append(n)
+	game.set_meta("moving", list)
 
 
 # Бетонный блок-отбойник (трапеция из двух брусков)
 static func _add_barrier(game: Node3D, pos: Vector3, rot_y: float) -> void:
 	var mat := _tex("tex_concrete", 2.0, Color(0.8, 0.8, 0.8))
-	Blockers.add_rect(pos, Vector2(2.0, 0.7), rot_y)   # ИЗМЕНЕНО 24.12, 20:00
-	_box(game, Vector3(2.0, 0.35, 0.7), pos + Vector3(0, 0.18, 0), mat, rot_y)
+	var base := _box(game, Vector3(2.0, 0.35, 0.7), pos + Vector3(0, 0.18, 0), mat, rot_y)
+	Blockers.add_rect(pos, Vector2(2.0, 0.7), rot_y, {"kind": "block", "node": base, "segs": [[-0.4, 0.4, 0.9]], "max": 2})
 	_box(game, Vector3(2.0, 0.55, 0.3), pos + Vector3(0, 0.62, 0), mat, rot_y)
 
 
@@ -671,17 +711,19 @@ static func _add_barrel(game: Node3D, pos: Vector3, rng: RandomNumberGenerator, 
 	var col := Color(0.75, 0.6, 0.15) if (toxic or rng.randf() < 0.3) else Color(0.4, 0.22, 0.14)
 	b.material_override = _mat(col, 0.7)
 	b.position = pos + Vector3(0, 0.45, 0)
-	Blockers.add_rect(pos, Vector2(0.7, 0.7), 0.0)   # ИЗМЕНЕНО 24.12, 20:00
-	if rng.randf() < 0.3:                  # опрокинутая бочка
+	var lying := rng.randf() < 0.3         # опрокинутая бочка
+	if lying:
 		b.rotation.z = PI / 2
 		b.position.y = 0.32
 	game.add_child(b)
+	Blockers.add_rect(pos, Vector2(0.7, 0.7), 0.0, {"kind": "barrel", "node": b, "segs": [[-0.4, 0.4, 0.64 if lying else 0.9]], "max": 1})
+	_keep_apart(game, b)
 	if toxic:
 		var lid := _mat(Color(0.49, 1.0, 0.23))
 		lid.emission_enabled = true
 		lid.emission = Color(0.49, 1.0, 0.23)
 		lid.emission_energy_multiplier = 1.5
-		_box(game, Vector3(0.45, 0.04, 0.45), b.position + Vector3(0, 0.46, 0), lid)
+		_box(b, Vector3(0.45, 0.04, 0.45), Vector3(0, 0.46, 0), lid)
 
 
 # ИЗМЕНЕНО 24.12, 23:20: СТОЛБ — модель (pr_pole_wood или pr_pole_transformer, ChatGPT задание 3).
@@ -785,7 +827,36 @@ static func _ground_decal(game: Node3D, file: String, pos: Vector3, size: float,
 	game.add_child(node)
 
 
-# Разрушенный дом: бетонные стены, двускатная крыша (иногда провалена), тёмные окна,
+# ИЗМЕНЕНО 25.12, 19:30 (ChatGPT, задание 4, часть D): РАЗНЫЕ ДОМА, как конструктор: 6 видов стен × 4 крыши ×
+#   5 видов окон × 4 двери (assets/textures/houses/). Какие — решает зерно карты, расстановка каждый раз одна и та же.
+const HOUSE_WALLS := ["wall_brick_red", "wall_plaster", "wall_wood", "wall_brick_grey", "wall_panel", "wall_burnt"]
+const HOUSE_ROOFS := ["roof_tiles_red", "roof_slate_grey", "roof_metal_rust"]
+const HOUSE_WINDOWS := ["window_broken", "window_boarded", "window_intact", "window_bars"]
+const HOUSE_DOORS := ["door_wood", "door_metal", "door_broken"]
+
+# Картинка окна/двери на стене: плоский прямоугольник, прозрачные края вырезаны (alpha scissor — не нужно
+#   сортировать, дёшево). Лежит в 3 см от стены: вплотную они бы «дрались» за пиксели и мерцали.
+#   h — высота в метрах, ширина — по пропорциям картинки. center — середина прямоугольника.
+static func _house_pic(root: Node3D, file: String, center: Vector3, h: float, shade: float) -> void:
+	var tex: Texture2D = load("res://assets/textures/houses/%s.png" % file)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.albedo_color = Color.WHITE * shade
+	m.albedo_color.a = 1.0
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.5
+	m.roughness = 1.0
+	var q := QuadMesh.new()
+	q.size = Vector2(h * tex.get_width() / tex.get_height(), h)
+	var node := MeshInstance3D.new()
+	node.mesh = q
+	node.material_override = m
+	node.position = center
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(node)
+
+
+# Разрушенный дом: стены, двускатная крыша (иногда провалена), окна и дверь — картинки.
 # доски поперёк окон. shade — дальние дома темнее (глубина).
 static func _add_house(game: Node3D, pos: Vector3, rng: RandomNumberGenerator, shade: float, front: bool = false) -> void:
 	var root := Node3D.new()
@@ -801,20 +872,18 @@ static func _add_house(game: Node3D, pos: Vector3, rng: RandomNumberGenerator, s
 	if front:
 		var door := root.transform * Vector3(0, 0, d / 2 + 0.7)     # локальная точка → мировая
 		Blockers.DOORS.append(Vector2(door.x, door.z))
-	var wall := _tex("tex_concrete", 3.0, Color(0.75, 0.72, 0.66) * shade)
-	var dark := _mat(Color(0.03, 0.03, 0.03))
-	var board := _mat(Color(0.32, 0.25, 0.17) * shade)
+	var burnt := rng.randf() < 0.2                               # ИЗМЕНЕНО 25.12, 19:30: сгоревший дом — чёрные стены и окна
+	var wall_file: String = "wall_burnt" if burnt else HOUSE_WALLS[rng.randi() % 5]
+	var wall := _tex("houses/" + wall_file, 3.0, Color.WHITE * shade)
 	_box(root, Vector3(w, h, d), Vector3(0, h / 2, 0), wall)
 	# окна на стороне к полю (+Z) и дверь
-	var floors := int(h / 3.0)
+	var floors := roundi(h / 3.0)   # ИЗМЕНЕНО 25.12, 20:30: было int() — дом 5.8 м считался одноэтажным, верх стоял без окон
 	for f in maxi(floors, 1):
 		for k in 2:
 			var wx := (-0.25 + 0.5 * k) * w
-			_box(root, Vector3(0.9, 1.0, 0.05), Vector3(wx, 1.6 + f * 3.0, d / 2 + 0.01), dark)
-			if rng.randf() < 0.5:
-				var plank := _box(root, Vector3(1.1, 0.12, 0.05), Vector3(wx, 1.6 + f * 3.0, d / 2 + 0.05), board)
-				plank.rotation.z = rng.randf_range(-0.4, 0.4)   # доска наискось — окно заколочено
-	_box(root, Vector3(1.0, 2.0, 0.05), Vector3(0, 1.0, d / 2 + 0.01), dark)
+			var win: String = "window_burnt" if burnt else HOUSE_WINDOWS[rng.randi() % HOUSE_WINDOWS.size()]
+			_house_pic(root, win, Vector3(wx, 1.65 + f * 3.0, d / 2 + 0.03), 1.4, shade)
+	_house_pic(root, HOUSE_DOORS[rng.randi() % HOUSE_DOORS.size()], Vector3(0, 1.1, d / 2 + 0.04), 2.2, shade)
 	# крыша: призма (цилиндр с 3 гранями, лёг на бок). Провалена — половина крыши, вторая лежит рядом.
 	var roof := MeshInstance3D.new()
 	var prism := CylinderMesh.new()
@@ -823,7 +892,7 @@ static func _add_house(game: Node3D, pos: Vector3, rng: RandomNumberGenerator, s
 	prism.height = w + 0.4
 	prism.radial_segments = 3
 	roof.mesh = prism
-	roof.material_override = _tex("tex_metal_rust", 2.5, Color(0.6, 0.5, 0.45) * shade)
+	roof.material_override = _tex("houses/" + ("roof_tar" if burnt else HOUSE_ROOFS[rng.randi() % HOUSE_ROOFS.size()]), 2.5, Color.WHITE * shade)
 	roof.rotation = Vector3(0, 0, PI / 2)
 	roof.position = Vector3(0, h + d * 0.3, 0)
 	root.add_child(roof)

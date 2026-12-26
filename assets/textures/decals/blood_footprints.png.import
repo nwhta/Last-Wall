@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ouvr2ay2fptb"
-path="res://.godot/imported/blood_footprints.png-d0dbeb9caa864e56928b63a0c2fb72df.ctex"
+path.s3tc="res://.godot/imported/blood_footprints.png-d0dbeb9caa864e56928b63a0c2fb72df.s3tc.ctex"
+path.etc2="res://.godot/imported/blood_footprints.png-d0dbeb9caa864e56928b63a0c2fb72df.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/decals/blood_footprints.png"
-dest_files=["res://.godot/imported/blood_footprints.png-d0dbeb9caa864e56928b63a0c2fb72df.ctex"]
+dest_files=["res://.godot/imported/blood_footprints.png-d0dbeb9caa864e56928b63a0c2fb72df.s3tc.ctex", "res://.godot/imported/blood_footprints.png-d0dbeb9caa864e56928b63a0c2fb72df.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

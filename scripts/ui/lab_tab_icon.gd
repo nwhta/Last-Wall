@@ -1,5 +1,6 @@
 # ИЗМЕНЕНО 24.12, 21:00 (Никита: «вместо кнопок — нарисованная колба и книжка, с анимацией при наведении»).
-# Вкладка лаборатории без кнопки: сама картинка рисуется кодом (_draw), поэтому не нужны PNG.
+# Вкладка лаборатории без кнопки. ИЗМЕНЕНО 25.12, 19:30: картинки ChatGPT (задание 4, часть G, assets/ui/lab/),
+#   а движение — по-прежнему код: наклон колбы, пузырьки, раскрытие книги.
 #   kind = "flask" — научная колба. Наведение: медленно наклоняется на 12°, жидкость бурлит пузырьками.
 #                    Фон под ней — синий круг (Никита: «выдели синим»).
 #   kind = "book"  — бестиарий. Наведение: обложка не спеша раскрывается, страницы светятся.
@@ -9,6 +10,15 @@ extends Control
 # (без class_name: hub подключает файл через preload — не нужен переимпорт редактора)
 
 signal pressed
+
+const DIR := "res://assets/ui/lab/"
+# Загружаем один раз при создании файла (preload), а не каждый кадр в _draw
+const FLASK_BG := preload(DIR + "flask_bg.png")
+const FLASK_GLASS := preload(DIR + "flask_glass.png")
+const FLASK_LIQUID := preload(DIR + "flask_liquid.png")
+const BUBBLE := preload(DIR + "bubble.png")
+const BOOK_GLOW := preload(DIR + "book_glow.png")
+const BOOK := [preload(DIR + "book_0.png"), preload(DIR + "book_1.png"), preload(DIR + "book_2.png"), preload(DIR + "book_3.png")]
 
 var kind := "flask"
 var selected := false
@@ -77,83 +87,43 @@ func _draw() -> void:
 
 
 # --- КОЛБА -------------------------------------------------------------------------------
-# Координаты внутри функции — доли размера s, центр (0,0). draw_set_transform поворачивает
-# весь рисунок вокруг центра — так получается наклон на 12°.
+# Слои снизу вверх: синий жетон → жидкость → пузырьки → стекло. Стекло и жидкость нарисованы на холстах одного
+# размера, поэтому кладём их в один и тот же квадрат — они совпадают сами. Поворачиваем всё, кроме жетона.
 func _draw_flask(c: Vector2, s: float) -> void:
-	# синий фон (у выбранной вкладки ярче)
-	var bg_a := 0.95 if selected else 0.55
-	draw_circle(c, s * 0.48, Color(0.08, 0.2, 0.45, bg_a))
-	draw_arc(c, s * 0.48, 0, TAU, 48, Color(0.35, 0.6, 1.0, 0.5 + 0.5 * _hover), 3.0, true)
-	# наклон 12° (плавно), плюс лёгкое покачивание ±2°, пока курсор держится на колбе
+	var dim := 1.0 if selected else 0.7                       # невыбранная вкладка темнее
+	draw_texture_rect(FLASK_BG, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(dim, dim, dim).lerp(Color.WHITE, _hover))
 	var tilt := deg_to_rad(12.0 + 2.0 * sin(_time * 1.5)) * _ease(_hover)
-	draw_set_transform(c, tilt, Vector2(s, s))
-	# стекло: горлышко + конус (колба Эрленмейера)
-	var glass := PackedVector2Array([Vector2(-0.07, -0.34), Vector2(0.07, -0.34), Vector2(0.07, -0.1),
-		Vector2(0.27, 0.3), Vector2(0.24, 0.36), Vector2(-0.24, 0.36), Vector2(-0.27, 0.3), Vector2(-0.07, -0.1)])
-	draw_colored_polygon(glass, Color(0.75, 0.9, 1.0, 0.18))
-	# жидкость: нижняя часть конуса. Поверхность чуть колышется при бурлении.
-	var wob := sin(_time * 9.0) * 0.012 * _hover
-	var liquid := PackedVector2Array([Vector2(-0.16, 0.08 + wob), Vector2(0.16, 0.08 - wob),
-		Vector2(0.27, 0.3), Vector2(0.24, 0.36), Vector2(-0.24, 0.36), Vector2(-0.27, 0.3)])
-	var lc := Color(0.25, 1.0, 0.55).lerp(Color(0.5, 1.0, 0.7), _hover * 0.5)
-	draw_colored_polygon(liquid, lc)
-	# пузырьки (координаты y: 0.36 — дно, 0.08 — поверхность)
-	for b in _bubbles:
-		var y: float = lerp(0.08, 0.36, b.y / 0.36)
-		draw_circle(Vector2(b.x * (0.4 + b.y), y), b.r, Color(0.85, 1.0, 0.9, 0.85))
-	# контур стекла и блик
-	var outline := glass.duplicate()
-	outline.append(glass[0])
-	draw_polyline(outline, Color(0.85, 0.95, 1.0), 0.025, true)
-	draw_line(Vector2(-0.1, -0.37), Vector2(0.1, -0.37), Color(0.85, 0.95, 1.0), 0.04, true)
-	draw_line(Vector2(-0.17, 0.12), Vector2(-0.21, 0.27), Color(1, 1, 1, 0.55), 0.02, true)
+	var k := s * 0.74                                         # колба меньше жетона — ободок с заклёпками виден
+	draw_set_transform(c, tilt, Vector2(k, k))                # дальше координаты от −0.5 до 0.5 (вся картинка)
+	var rect := Rect2(-0.5, -0.5, 1.0, 1.0)
+	draw_texture_rect(FLASK_LIQUID, rect, false)
+	for b in _bubbles:                                        # y: 0.36 — дно, 0 — поверхность
+		var y: float = lerpf(0.02, 0.34, b.y / 0.36)
+		var r: float = b.r * 1.1
+		draw_texture_rect(BUBBLE, Rect2(b.x * (0.5 + b.y) - r, y - r, r * 2.0, r * 2.0), false)
+	draw_texture_rect(FLASK_GLASS, rect, false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 # --- КНИГА -------------------------------------------------------------------------------
-# Плоский рисунок, но раскрытие похоже на 3D: обложка — прямоугольник, ширина которого
-# умножается на cos(угла). На 90° она «ребром», дальше переворачивается налево — видна изнанка.
+# 4 кадра раскрытия. _hover 0…1 растягиваем на 0…3: целая часть — номер кадра, дробная — насколько уже
+# проявился следующий. Два кадра накладываем (плавная смена), поэтому 4 картинки выглядят как движение.
+# Корешок на всех кадрах в центре картинки; закрытая книга занимает правую половину — сдвигаем её к центру.
 func _draw_book(c: Vector2, s: float) -> void:
-	var open := _ease(_hover)                         # 0 закрыта, 1 раскрыта
-	var bw := s * 0.34                                 # ширина одной половины книги
-	var bh := s * 0.62
-	var top := c.y - bh * 0.5
-	# свечение раскрытых страниц
-	if open > 0.05:
-		for i in 4:
-			draw_circle(c, s * (0.22 + 0.07 * i), Color(1.0, 0.8, 0.35, 0.09 * open))
-	# правая половина: стопка страниц
-	draw_rect(Rect2(c.x, top + 3, bw, bh - 6), Color(0.93, 0.88, 0.74))
-	for i in 5:
-		var ly := top + bh * (0.25 + 0.12 * i)
-		draw_line(Vector2(c.x + bw * 0.15, ly), Vector2(c.x + bw * 0.85, ly), Color(0.5, 0.4, 0.3, 0.6 * open), 2.0)
-	# левая половина страниц появляется, когда обложка ушла влево
-	# обложка
-	var ang := open * PI * 0.92
-	var cw := bw * cos(ang)                            # >0 справа, <0 — уже слева
-	var cover := Rect2(c.x + min(0.0, cw), top, abs(cw), bh)
-	var outside := cw >= 0.0
-	draw_rect(cover, Color(0.42, 0.12, 0.08) if outside else Color(0.3, 0.08, 0.05))
-	draw_rect(cover, Color(0.75, 0.55, 0.25), false, 3.0)
-	if outside and cw > bw * 0.4:
-		# тиснение на закрытой обложке: череп-кружок и рамка
-		var mc := Vector2(c.x + cw * 0.5, c.y)
-		draw_circle(mc, bw * 0.2, Color(0.85, 0.7, 0.35))
-		draw_circle(mc + Vector2(-bw * 0.07, -bw * 0.03), bw * 0.05, Color(0.42, 0.12, 0.08))
-		draw_circle(mc + Vector2(bw * 0.07, -bw * 0.03), bw * 0.05, Color(0.42, 0.12, 0.08))
-	# левые страницы рисуем ПОВЕРХ раскрытой обложки (иначе изнанка обложки их закрывает);
-	# ширина растёт вместе с обложкой
-	if not outside:
-		var pw: float = abs(cw) - 5.0
-		draw_rect(Rect2(c.x - pw, top + 3, pw, bh - 6), Color(0.93, 0.88, 0.74))
-		draw_circle(Vector2(c.x - pw * 0.5, c.y - bh * 0.12), pw * 0.24, Color(0.55, 0.15, 0.1, 0.7 * open))  # «фото» монстра
-		for i in 3:
-			var ly := top + bh * (0.6 + 0.1 * i)
-			draw_line(Vector2(c.x - pw * 0.85, ly), Vector2(c.x - pw * 0.15, ly), Color(0.5, 0.4, 0.3, 0.6), 2.0)
-	# корешок
-	draw_rect(Rect2(c.x - 4, top - 2, 8, bh + 4), Color(0.3, 0.08, 0.05))
+	var open := _ease(_hover)
+	var k := s * 1.25
+	draw_texture_rect(BOOK_GLOW, Rect2(c - Vector2(s, s) * 0.6, Vector2(s, s) * 1.2), false, Color(1, 1, 1, 0.25 + 0.75 * open))
+	var pos := open * 3.0
+	var i := mini(int(pos), 2)
+	var shift := Vector2(-k * 0.25 * (1.0 - open), 0)
+	var rect := Rect2(c - Vector2(k, k) * 0.5 + shift, Vector2(k, k))
+	var dim := 1.0 if selected else 0.8
+	var tint := Color(dim, dim, dim).lerp(Color.WHITE, _hover)
+	draw_texture_rect(BOOK[i], rect, false, tint)
+	tint.a = clampf(pos - i, 0.0, 1.0)
+	draw_texture_rect(BOOK[i + 1], rect, false, tint)
 	if selected:
-		draw_line(Vector2(c.x - bw, top + bh + 10), Vector2(c.x + bw, top + bh + 10), Color(1.0, 0.8, 0.35), 4.0)
+		draw_line(Vector2(c.x - s * 0.34, c.y + s * 0.5), Vector2(c.x + s * 0.34, c.y + s * 0.5), Color(1.0, 0.8, 0.35), 4.0)
 
 
 # Плавное начало и конец движения (smoothstep) — анимация не дёргается.

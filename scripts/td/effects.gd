@@ -377,18 +377,7 @@ const BOMB_HIT_RADIUS := 0.9
 
 
 static func drop_bomb(world: Node3D, from: Vector3, land: Vector3, tower, damage: float, gate, wall_top: float) -> void:
-	var ball := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.26
-	sphere.height = 0.52
-	sphere.radial_segments = 10
-	sphere.rings = 5
-	ball.mesh = sphere
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.13, 0.13, 0.15)
-	mat.metallic = 0.6
-	mat.roughness = 0.4
-	ball.material_override = mat
+	var ball := acid_sac(0.8)            # ИЗМЕНЕНО 25.12, 19:30: кислотный пузырь вместо чугунного ядра
 	# ИЗМЕНЕНО (решение Никиты 23:40): без эффектов при падении — ни фитиля, ни дымного следа.
 	# Просто чугунное ядро падает с ускорением; взрыв — только при ударе.
 	world.add_child(ball)
@@ -401,8 +390,58 @@ static func drop_bomb(world: Node3D, from: Vector3, land: Vector3, tower, damage
 	tween.tween_property(ball, "global_position:z", land.z, fall_time)
 	tween.tween_property(ball, "global_position:y", land.y, fall_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.chain().tween_callback(func():
+		burst(world, land + Vector3(0, 0.3, 0), Color(0.75, 0.95, 0.1), 12, 0.1)
+		acid_splash(world, land + Vector3(0, 0.14, 0))
 		_bomb_landed(world, land, tower, damage, gate, wall_top)
 		ball.queue_free())
+
+
+# ИЗМЕНЕНО 25.12, 19:30: КИСЛОТНЫЙ ПУЗЫРЬ — картинка, которая всегда повёрнута к камере (billboard).
+#   size — высота в метрах. pixel_size = метров на один пиксель картинки.
+static func acid_sac(size: float) -> Sprite3D:
+	var s := Sprite3D.new()
+	s.texture = load("res://assets/textures/fx/harpy_drop.png")
+	s.pixel_size = size / s.texture.get_height()
+	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD      # пиксель либо есть, либо нет — не нужно сортировать, дешевле
+	s.shaded = false                                   # слизь светится сама
+	return s
+
+
+# ПЯТНО КИСЛОТЫ там, где лопнул пузырь: лежит плашмя (axis = Y), растекается за 0.15 с, через 4 с тает.
+static func acid_splash(world: Node3D, pos: Vector3) -> void:
+	play_sound("acid")                                # ИЗМЕНЕНО 26.12.2026, 12:35: комок шлёпнулся
+	play_sound("sizzle")                              #   и зашипел
+	var s := Sprite3D.new()
+	s.texture = load("res://assets/textures/fx/acid_splash.png")
+	s.pixel_size = 1.7 / s.texture.get_width()
+	s.axis = Vector3.AXIS_Y
+	s.shaded = false
+	world.add_child(s)
+	s.global_position = pos
+	s.rotation.y = randf() * TAU
+	s.scale = Vector3.ONE * 0.3
+	var tw := s.create_tween()
+	tw.tween_property(s, "scale", Vector3.ONE, 0.15).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(4.0)
+	tw.tween_property(s, "modulate:a", 0.0, 1.5)
+	tw.tween_callback(s.queue_free)
+
+
+# ИЗМЕНЕНО 25.12, 19:30 (задание 4, часть E): ГИЛЬЗА вылетает из дробовика вбок, крутится и падает (0.7 с).
+#   side — в какую сторону. Высота — та же парабола, что у снарядов: 4·h·t·(1−t).
+static func eject_shell(world: Node3D, from: Vector3, side: Vector3) -> void:
+	var s := Sprite3D.new()
+	s.texture = load("res://assets/textures/fx/shotgun_shell.png")
+	s.pixel_size = 0.4 / s.texture.get_height()
+	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	world.add_child(s)
+	s.global_position = from
+	var to := from + side * randf_range(0.9, 1.4) + Vector3(0, -0.9, 0)
+	var tw := s.create_tween()
+	tw.tween_method(func(t: float): s.global_position = from.lerp(to, t) + Vector3.UP * 4.0 * 0.6 * t * (1.0 - t), 0.0, 1.0, 0.7)
+	tw.tween_callback(s.queue_free)
 
 
 # ИЗМЕНЕНО (23:40): ВАЛУН КАТАПУЛЬТЫ летит ДУГОЙ (парабола) и падает как ядро гарпии:

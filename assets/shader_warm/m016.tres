@@ -1,0 +1,22 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_8c75d"]
+code = "
+shader_type spatial;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec4 tint : source_color = vec4(1.0, 0.93, 0.75, 1.0);
+uniform float strength = 0.25;
+void fragment() {
+	float fade = pow(1.0 - UV.y, 2.0);
+	// края конуса (где смотрим «вскользь») — прозрачнее: луч мягкий, без резкого контура
+	float soft = pow(abs(dot(NORMAL, VIEW)), 1.5);
+	ALBEDO = tint.rgb;
+	ALPHA = fade * soft * strength;
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_8c75d")
+shader_parameter/tint = Color(1, 0.93, 0.75, 1)
+shader_parameter/strength = 0.25

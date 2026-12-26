@@ -84,9 +84,19 @@ func _ready() -> void:
 
 
 # Петля: когда звук закончился — сразу играем снова (сигнал finished)
+# ИЗМЕНЕНО 26.12.2026, 12:35: настоящие записи вместо синтеза. Имя петли → файл в assets/sounds/real; нет файла — старая петля.
+const REAL := {"wind_loop": "t7_wind_loop", "amb_night": "t7_night_loop", "tank_loop": "t7_tank_loop"}
+
+func _stream(name: String) -> AudioStream:
+	var path := "res://assets/sounds/real/%s.ogg" % REAL.get(name, "-")
+	if ResourceLoader.exists(path):
+		return load(path)
+	return load(DIR + ("engine_loop" if name == "tank_loop" else name) + ".wav")
+
+
 func _loop(name: String, db: float) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
-	p.stream = load(DIR + name + ".wav")
+	p.stream = _stream(name)
 	p.volume_db = db
 	add_child(p)
 	p.finished.connect(p.play)
@@ -99,7 +109,7 @@ func _loop(name: String, db: float) -> AudioStreamPlayer:
 #   max_distance — дальше этого совсем не слышно.
 func _loop3d(name: String, parent: Node3D, db: float, unit: float, pitch: float = 1.0) -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
-	p.stream = load(DIR + name + ".wav")
+	p.stream = _stream(name)
 	p.volume_db = db
 	p.unit_size = unit
 	p.max_distance = 160.0
@@ -115,8 +125,8 @@ func _loop3d(name: String, parent: Node3D, db: float, unit: float, pitch: float 
 func _attach_3d() -> void:
 	var op = castle.get("_outpost")
 	if op:
-		for spec in [["_truck", "engine_loop", -4.0, 9.0, 1.0], ["_tank", "engine_loop", -2.0, 10.0, 0.75],
-				["_ptank", "engine_loop", -4.0, 10.0, 0.8], ["_heli", "heli_loop", 0.0, 16.0, 1.0]]:
+		for spec in [["_truck", "engine_loop", -4.0, 9.0, 1.0], ["_tank", "tank_loop", -8.0, 9.0, 1.0],
+				["_ptank", "tank_loop", -10.0, 9.0, 1.05], ["_heli", "heli_loop", 0.0, 16.0, 1.0]]:
 			var n = op.get(spec[0])
 			if n is Node3D:
 				_life.append({"player": _loop3d(spec[1], n, spec[2], spec[3], spec[4]), "node": n})
@@ -154,7 +164,7 @@ func _process(delta: float) -> void:
 	_night.volume_db = linear_to_db(maxf(night, 0.001)) - 15.0
 	if _crowd:
 		_crowd.volume_db = linear_to_db(maxf(1.0 - night, 0.001)) - 6.0   # ночью люди спят
-	var foundry := Profile.building_level("foundry") > 0
+	var foundry := Profile.building_level("power") > 0     # ИЗМЕНЕНО 25.12, 23:30: топливный склад теперь в Генераторах
 	_fire.volume_db = -26.0 if foundry else -80.0
 	# 2) случайные события: у каждого вида свой таймер и свои серии/молчания
 	for kind in SPELLS:
@@ -187,7 +197,7 @@ func _allowed(kind: String, night: float) -> bool:
 		"bird":
 			return night < 0.5                      # днём и иногда в сумерках
 		"hammer":
-			return night < 0.2 and (built.call("foundry") or built.call("workshop"))
+			return night < 0.2 and (built.call("power") or built.call("workshop"))
 		"saw":
 			return night < 0.2 and built.call("sawmill")
 		"crow":

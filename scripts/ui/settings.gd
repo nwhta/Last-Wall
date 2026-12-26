@@ -94,10 +94,29 @@ func apply_graphics(root: Node) -> void:
 		light.directional_shadow_max_distance = 120.0 if graphics == "high" else 90.0
 		light.shadow_blur = 1.5          # ИЗМЕНЕНО 24.12, 00:25: края мягче (почти бесплатно: размытие той же карты теней)
 		light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if graphics != "high" else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	# ИЗМЕНЕНО 25.12, 18:00: «лишняя жизнь» (см. extra ниже) — выключить на «Низкой», включить на остальных
+	for node in get_tree().get_nodes_in_group("gfx_extra"):
+		_apply_extra(node)
 	# ИЗМЕНЕНО (02:40): свечение (glow) — только на средней и высокой графике
 	for env_node in root.find_children("*", "WorldEnvironment", true, false):
 		if env_node.environment:
 			env_node.environment.glow_enabled = graphics != "low"
+
+
+# ИЗМЕНЕНО 25.12, 18:00 (План 1, пункт 4): «ЛИШНЯЯ ЖИЗНЬ» — живые объекты для красоты, без которых можно играть.
+#   Settings.extra(узел) — пометить такой объект. На «Низкой» графике он выключен, на «Средней» и «Высокой» — есть.
+#   Мы их НЕ удаляем: переключил графику в настройках — и они сразу появились или исчезли.
+func extra(node: Node3D) -> void:
+	node.add_to_group("gfx_extra")
+	_apply_extra(node)
+
+
+# visible = false — видеокарта не рисует; PROCESS_MODE_DISABLED — процессор не считает анимацию.
+#   Нужны оба: спрятанный зомби со скелетом иначе продолжал бы «шагать» и тратить время.
+func _apply_extra(node: Node3D) -> void:
+	var on := graphics != "low"
+	node.visible = on
+	node.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 
 
 # Сменить язык: TranslationServer — встроенный «переводчик» Godot. После set_locale

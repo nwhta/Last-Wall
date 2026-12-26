@@ -1,4 +1,7 @@
 # ИЗМЕНЕНО 24.12, 08:20 (новый файл): общий «завод людей» для базы и главного меню.
+# ИЗМЕНЕНО 26.12.2026, 13:25 (Никита: «модели людей прорисовать лучше»): все модели вылеплены заново — лица, круглые формы,
+#   складки, снаряжение. Имена узлов и точки поворота прежние, поэтому ходьба и курение работают без переделки.
+#   На человека ~3600 треугольников и ОДНА картинка 512×512 (раньше 5 картинок) — отрисовок столько же, памяти меньше.
 # Раньше каждый человек собирался в коде из ~15 цветных брусков (и в базе, и в меню — две копии кода).
 # Теперь — настоящие 3D-модели по картинкам от ChatGPT (собраны в Blender скриптом people.py):
 #   pp_rifleman / pp_machinegunner / pp_sniper / pp_officer / pp_worker (.glb, 720–970 треугольников).
@@ -17,6 +20,7 @@ const SCENES := {
 	"sniper": preload("res://assets/models/people/pp_sniper.glb"),
 	"officer": preload("res://assets/models/people/pp_officer.glb"),
 	"worker": preload("res://assets/models/people/pp_worker.glb"),
+	"sarge": preload("res://assets/models/people/pp_sarge.glb"),      # ИЗМЕНЕНО 26.12.2026, 13:25: герой вылазки, пулемёт в руках
 }
 
 static var _ember_mat: StandardMaterial3D

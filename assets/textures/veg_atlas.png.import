@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cl681dx421wrk"
-path="res://.godot/imported/veg_atlas.png-d12d503ae8b7915804e8e39b206a6435.ctex"
+path.s3tc="res://.godot/imported/veg_atlas.png-d12d503ae8b7915804e8e39b206a6435.s3tc.ctex"
+path.etc2="res://.godot/imported/veg_atlas.png-d12d503ae8b7915804e8e39b206a6435.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/veg_atlas.png"
-dest_files=["res://.godot/imported/veg_atlas.png-d12d503ae8b7915804e8e39b206a6435.ctex"]
+dest_files=["res://.godot/imported/veg_atlas.png-d12d503ae8b7915804e8e39b206a6435.s3tc.ctex", "res://.godot/imported/veg_atlas.png-d12d503ae8b7915804e8e39b206a6435.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

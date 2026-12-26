@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dyopjtde6jces"
-path="res://.godot/imported/zm_parasite_parasiteZombie_normal.jpg-2b0c719e9af5e1a969df8abdf9d00cca.ctex"
+path.s3tc="res://.godot/imported/zm_parasite_parasiteZombie_normal.jpg-2b0c719e9af5e1a969df8abdf9d00cca.s3tc.ctex"
+path.etc2="res://.godot/imported/zm_parasite_parasiteZombie_normal.jpg-2b0c719e9af5e1a969df8abdf9d00cca.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "cc4c2144aa3a8599a811bff9d24649cc"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/zombies/zm_parasite_parasiteZombie_normal.jpg"
-dest_files=["res://.godot/imported/zm_parasite_parasiteZombie_normal.jpg-2b0c719e9af5e1a969df8abdf9d00cca.ctex"]
+dest_files=["res://.godot/imported/zm_parasite_parasiteZombie_normal.jpg-2b0c719e9af5e1a969df8abdf9d00cca.s3tc.ctex", "res://.godot/imported/zm_parasite_parasiteZombie_normal.jpg-2b0c719e9af5e1a969df8abdf9d00cca.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ds82mwuiy7oee"
-path="res://.godot/imported/gpt_cloth_stripes_navy.png-beb031fc70ca307f510ac16bdd80b6f3.ctex"
+path.s3tc="res://.godot/imported/gpt_cloth_stripes_navy.png-beb031fc70ca307f510ac16bdd80b6f3.s3tc.ctex"
+path.etc2="res://.godot/imported/gpt_cloth_stripes_navy.png-beb031fc70ca307f510ac16bdd80b6f3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/gpt_cloth_stripes_navy.png"
-dest_files=["res://.godot/imported/gpt_cloth_stripes_navy.png-beb031fc70ca307f510ac16bdd80b6f3.ctex"]
+dest_files=["res://.godot/imported/gpt_cloth_stripes_navy.png-beb031fc70ca307f510ac16bdd80b6f3.s3tc.ctex", "res://.godot/imported/gpt_cloth_stripes_navy.png-beb031fc70ca307f510ac16bdd80b6f3.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

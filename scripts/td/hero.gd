@@ -399,6 +399,11 @@ func _physics_process(delta: float) -> void:
 		_spin_bonus = 1.0            # «Spin-Up» сбрасывается, когда пулемёт замолчал
 		return  # никого в радиусе — ждём
 
+	if _charge_t >= 0.0:             # рельсотрон заряжается: ведёт цель стволом и копит ток (см. _charge_step)
+		_aim(_target, delta)
+		_charge_step(delta)
+		return
+
 	# ИЗМЕНЕНО: 2. Наводимся с конечной скоростью. Пока не навелись — не стреляем.
 	if not _aim(_target, delta):
 		if _flame:
@@ -425,7 +430,8 @@ func _physics_process(delta: float) -> void:
 		Kind.FLAK:
 			_fire_flak(target)
 		Kind.GAUSS:
-			_fire_gauss(target)
+			_charge_t = 0.0              # ИЗМЕНЕНО 26.12.2026, 15:00: сначала зарядка, выстрел — в _charge_step
+			Effects.play_sound("rail_charge")
 
 
 # Выбор цели: среди врагов в радиусе берём того, кто ПРОШЁЛ ДАЛЬШЕ ВСЕХ
@@ -937,6 +943,59 @@ func _fire_flak(target: Node3D) -> void:
 # Рисуем ЛУЧ (след болта) от дула до цели. После выстрела катушки раскалены (heat = 1) и остывают
 # ~3 сек, шипя паром из клапанов по бокам. С картой «Piercing Slug» болт прошивает всех врагов на линии.
 # ===============================================================
+# ЗАРЯДКА РЕЛЬСОТРОНА (ИЗМЕНЕНО 26.12.2026, 15:00, новые функции; Никита: «каждое кольцо намагничивается, заливается синим, потом
+#   выстрел, отдача и пар»).
+#   На стволе RINGS колец. За CHARGE секунд они вспыхивают по очереди от казённика к дулу: сначала тусклый синий, потом
+#   почти белый. Загорелось последнее — выстрел. Перезарядка отсчитывается с НАЧАЛА зарядки, поэтому пушка стреляет так же часто.
+const RINGS := 5
+const CHARGE := 1.1
+var _charge_t := -1.0                # сколько секунд заряжаемся; −1 — не заряжаемся
+var _rings: Array = []               # материалы колец
+
+func _make_rings() -> void:
+	for k in RINGS:
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.2
+		torus.outer_radius = 0.29
+		torus.rings = 16
+		torus.ring_segments = 6
+		ring.mesh = torus
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.16, 0.18, 0.22)
+		m.metallic = 0.5
+		m.roughness = 0.4
+		m.emission_enabled = true
+		m.emission = Color(0.15, 0.5, 1.0)
+		m.emission_energy_multiplier = 0.0
+		ring.material_override = m
+		ring.rotation_degrees.x = 90.0            # тор лежит — ставим его «поперёк» ствола
+		ring.position = Vector3(0, 0.32, -0.5 - k * 0.17)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_head.add_child(ring)
+		_rings.append(m)
+
+
+func _charge_step(delta: float) -> void:
+	if _rings.is_empty():
+		_make_rings()
+	_charge_t += delta * rate_mult               # быстрее стреляет — быстрее и заряжается
+	for k in RINGS:
+		var lit := clampf(_charge_t / CHARGE * RINGS - k, 0.0, 1.0)      # 0 — кольцо ещё пустое, 1 — намагничено
+		var hum := 1.0 + 0.25 * sin(_charge_t * 60.0 + k)                 # ток «дрожит»
+		_rings[k].emission_energy_multiplier = lit * 4.0 * hum
+		_rings[k].emission = Color(0.1, 0.4, 1.0).lerp(Color(0.6, 0.85, 1.0), clampf(_charge_t / CHARGE, 0.0, 1.0) * lit)
+	if _charge_t < CHARGE:
+		return
+	_charge_t = -1.0
+	if _target_ok(_target):
+		_dmg_point = _target.global_position
+		_fire_gauss(_target)
+	for m in _rings:                             # кольца гаснут не сразу — остывают
+		create_tween().tween_property(m, "emission_energy_multiplier", 0.0, 0.6)
+	get_tree().create_timer(0.18, false).timeout.connect(func(): Effects.play_sound("rail_vent"))
+
+
 func _fire_gauss(target: Node3D) -> void:
 	Effects.play_sound("gauss")
 	var from := _muzzle.global_position
@@ -971,7 +1030,7 @@ func _fire_gauss(target: Node3D) -> void:
 	var side := _head.global_transform.basis.x
 	for s in [-1.0, 1.0]:
 		Effects.puff(world, _head.global_position + Vector3(0, 0.4, 0) + side * s * 0.35, side * s + Vector3.UP * 0.3, Color(0.95, 0.95, 0.98), 8, 0.22, 1.1)
-	var back := _head.transform.basis.z * 0.35
+	var back := _head.transform.basis.z * 0.55    # ИЗМЕНЕНО 26.12.2026, 15:00: отдача сильнее (0.35 → 0.55)
 	var tween := create_tween()
 	tween.tween_property(_head, "position", _head_rest + back, 0.04)
 	tween.tween_property(_head, "position", _head_rest, 0.6).set_trans(Tween.TRANS_SINE)
@@ -1119,6 +1178,7 @@ func _fire_mortar(target: Node3D) -> void:
 	var forward := -_head.global_transform.basis.z
 	Effects.muzzle_flash(world, _muzzle.global_position, 0.3, Color(1.0, 0.7, 0.3))
 	Effects.puff(world, _muzzle.global_position, forward + Vector3.UP * 0.2, Color(0.85, 0.85, 0.85), 7, 0.16, 0.7)
+	Effects.eject_shell(world, _head.global_position + Vector3.UP * 0.4, _head.global_transform.basis.x)   # ИЗМЕНЕНО 25.12, 19:30: красная гильза вбок
 	var back := _head.transform.basis.z * 0.2
 	var tween := create_tween()
 	tween.tween_property(_head, "position", _head_rest + back, 0.05)

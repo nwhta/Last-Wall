@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cyu5l4ne7lgnb"
-path="res://.godot/imported/tex_officer.png-bd6a3b8e96800f51e48fd1a56a97f706.ctex"
+path.s3tc="res://.godot/imported/tex_officer.png-bd6a3b8e96800f51e48fd1a56a97f706.s3tc.ctex"
+path.etc2="res://.godot/imported/tex_officer.png-bd6a3b8e96800f51e48fd1a56a97f706.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/people/tex_officer.png"
-dest_files=["res://.godot/imported/tex_officer.png-bd6a3b8e96800f51e48fd1a56a97f706.ctex"]
+dest_files=["res://.godot/imported/tex_officer.png-bd6a3b8e96800f51e48fd1a56a97f706.s3tc.ctex", "res://.godot/imported/tex_officer.png-bd6a3b8e96800f51e48fd1a56a97f706.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

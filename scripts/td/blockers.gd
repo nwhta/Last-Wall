@@ -27,8 +27,63 @@ static func clear() -> void:
 
 
 # Добавить прямоугольник. pos — центр (Vector3, берём x и z), size — полные размеры по X и Z, rot — поворот по Y.
-static func add_rect(pos: Vector3, size: Vector2, rot: float) -> void:
-	LIST.append({"c": Vector2(pos.x, pos.z), "half": size * 0.5, "rot": rot})
+# ИЗМЕНЕНО 26.12.2026, 15:08 (Никита: «зомби запрыгнул, прошёл по машине и спрыгнул; на бочку запрыгнул и спрыгнул; столб обошёл»):
+#   climb — если на предмет можно залезть: {"kind": "car"/"barrel"/"block", "node": сам предмет, "segs": [[z от, z до, высота], …], "max": сколько
+#   зомби помещается наверху}. segs — высота верха вдоль предмета: у машины капот ниже крыши. Нет climb — только обходить (столб, дом).
+static func add_rect(pos: Vector3, size: Vector2, rot: float, climb: Dictionary = {}) -> void:
+	LIST.append({"c": Vector2(pos.x, pos.z), "half": size * 0.5, "rot": rot, "climb": climb, "users": 0})
+
+
+# Высота верха предмета b в точке p (вид сверху). −1 — точка не над предметом
+static func height(b: Dictionary, p: Vector2) -> float:
+	var l := _local(b, p)
+	if absf(l.x) > b.half.x or absf(l.y) > b.half.y:
+		return -1.0
+	for s in b.climb.segs:
+		if l.y >= s[0] and l.y <= s[1]:
+			return s[2]
+	return b.climb.segs[0][2]
+
+
+# ЧТО ПРЯМО ВПЕРЕДИ: ближайший предмет, в который зомби упрётся, если пойдёт прямо (+Z), не дальше look метров. Нет — пустой словарь
+static func ahead(p: Vector2, look: float) -> Dictionary:
+	for k in range(1, ceili(look / 0.25) + 1):
+		var q := p + Vector2(0, k * 0.25)
+		for b in LIST:
+			var l := _local(b, q)
+			if absf(l.x) < b.half.x and absf(l.y) < b.half.y:
+				return b
+	return {}
+
+
+# ПРЕДМЕТ ПОД ВЕСОМ: просел, качнулся и вернулся. force — тяжесть (0…1); бочка шатается сильнее машины
+static func bump(b: Dictionary, force: float) -> void:
+	if b.climb.kind == "block":
+		return                                     # бетонный блок не шелохнётся
+	var n: Node3D = b.climb.node
+	if not is_instance_valid(n) or not n.is_inside_tree():
+		return
+	var rest: Vector3 = b.climb.get_or_add("rest", n.position)
+	var turn: Vector3 = b.climb.get_or_add("turn", n.rotation)
+	var k: float = (0.05 if b.climb.kind == "car" else 0.13) * force
+	var tw := n.create_tween()
+	tw.tween_property(n, "position", rest + Vector3(0, -0.07 * force if b.climb.kind == "car" else 0.0, 0), 0.07)
+	tw.parallel().tween_property(n, "rotation", turn + Vector3(randf_range(-k, k), 0, randf_range(-k, k)), 0.09)
+	tw.tween_property(n, "position", rest, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(n, "rotation", turn, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
+# ГРОМИЛА СШИБ бочку: предмет больше не мешает, сам отлетает к стене, крутится и остаётся лежать
+static func smash(b: Dictionary) -> void:
+	LIST.erase(b)
+	var n: Node3D = b.climb.node
+	if not is_instance_valid(n) or not n.is_inside_tree():
+		return
+	var from := n.position
+	var to := from + Vector3(randf_range(-2.2, 2.2), 0, randf_range(1.2, 2.6))
+	var tw := n.create_tween()
+	tw.tween_method(func(k: float): n.position = Vector3(lerpf(from.x, to.x, k), lerpf(from.y, 0.32, k) + sin(k * PI) * 1.3, lerpf(from.z, to.z, k)), 0.0, 1.0, 0.55)
+	tw.parallel().tween_property(n, "rotation", Vector3(randf_range(-6.0, 6.0), randf() * TAU, PI / 2.0), 0.55)
 
 
 # Точка p (x, z) в «локальных» координатах прямоугольника b: поворот на −rot вокруг центра.
@@ -48,9 +103,12 @@ static func _world_dir(b: Dictionary, l: Vector2) -> Vector2:
 
 
 # ВЫТАЛКИВАНИЕ: если точка p с радиусом r внутри какого-то прямоугольника — вернуть, куда её сдвинуть.
-static func push_out(p: Vector2, r: float) -> Vector2:
+#   skip — предмет, на который зомби сейчас лезет: из него не выталкиваем
+static func push_out(p: Vector2, r: float, skip: Dictionary = {}) -> Vector2:
 	var shift := Vector2.ZERO
 	for b in LIST:
+		if not skip.is_empty() and is_same(b, skip):
+			continue
 		var l := _local(b, p + shift)
 		var hx: float = b.half.x + r
 		var hz: float = b.half.y + r
@@ -68,10 +126,12 @@ static func push_out(p: Vector2, r: float) -> Vector2:
 # ОБХОД: зомби в точке p (радиус r) идёт вдоль +Z (к стене). Если в пределах look метров впереди
 #   препятствие перекрывает путь — вернуть сторону обхода: −1 (влево, −X) или +1 (вправо), иначе 0.
 #   Сторону выбираем по тому, с какого края препятствия зомби ближе (меньше шагать вбок).
-static func steer(p: Vector2, r: float, look: float, limit_x: float = 9.0) -> float:
+static func steer(p: Vector2, r: float, look: float, limit_x: float = 9.0, skip: Dictionary = {}) -> float:
 	var best_d := 1e9
 	var dir := 0.0
 	for b in LIST:
+		if not skip.is_empty() and is_same(b, skip):
+			continue
 		var c: Vector2 = b.c
 		if c.y < p.y - 0.5 or c.y - p.y > look + b.half.length():
 			continue                               # позади или слишком далеко впереди

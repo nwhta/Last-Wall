@@ -76,7 +76,12 @@ const TYPES := {
 	#     летун:    2 урона/с — почти безвредный. Теперь 6 раз в 1.5 с = 4/с (стая летунов уже заметна).
 	#     плевун:   17 HP за опыт — слишком щедро. Опыт 4 → 3 (23 HP за опыт: он опасен издалека, поэтому чуть щедрее).
 	#     бегун:    5 урона/с, 27 HP — уже честный: быстрый, но хрупкий (1 выстрел пушки). Без изменений.
-	"goblin":  {"hp": 1.0, "speed": 3.9, "damage": 5.0, "attack": 1.0, "xp": 1.0, "knock": 1.0, "bar": false, "height": 2.0, "flying": false, "scale": 1.2},
+	# ИЗМЕНЕНО 25.12, 20:30 (План 1, пункт 7; Никита: «бегуны +20 %»): скорость 3.9 → 4.68 (на поле 2.57 → 3.09 м/с).
+	#   Быстрее бежит = меньше секунд под огнём, до стены добегает больше бегунов. Поэтому урон 5 → 3.5, опыт 1 → 1.2.
+	#   Числа подобраны ботом: ~50 боёв по 5 волн на вариант. Урон 4 из плана давал стене +33 % урона к 5-й волне —
+	#   слишком резко; с 3.5 (и интервалом 1.0 с на волнах 1–3, см. game.gd) выходит около +11 %.
+	#   Упреждение пушке не нужно: снаряд каждый кадр доворачивает к цели (shot.gd), а рельсотрон бьёт мгновенно.
+	"goblin":  {"hp": 1.0, "speed": 4.68, "damage": 3.5, "attack": 1.0, "xp": 1.2, "knock": 1.0, "bar": false, "height": 2.0, "flying": false, "scale": 1.2},
 	# ИЗМЕНЕНО 25.12, 00:30 (Никита: «зомби, которые переваливаются, идут очень медленно — в 2 раза быстрее»):
 	#   громила (cyclops), бронированный (golem), плевун (catapult), раздутый (trebuchet) — скорость ×2.
 	"cyclops": {"hp": 6.0, "speed": 1.7, "damage": 30.0, "attack": 2.2, "xp": 5.0, "knock": 0.3, "bar": true, "height": 3.2, "flying": false, "scale": 1.3},
@@ -115,7 +120,7 @@ var _dropped := false
 var _escape_x := 0.0
 var _attacks_done := 0
 var _target_tower = null        # над какой башней висим
-var _bomb: MeshInstance3D       # ядро в когтях (прячем, когда бросили)
+var _bomb: Sprite3D             # ИЗМЕНЕНО 25.12, 19:30: кислотный пузырь (был шар)  # ядро в когтях (прячем, когда бросили)
 
 # --- Параметры (их задаёт game.gd при создании) ---
 var kind: String = "goblin"
@@ -296,8 +301,13 @@ func _skinned_variant() -> void:
 				_habit = "shamble"
 	match _habit:
 		"crawl":
-			_walk_anim = "crawl_run" if kind == "goblin" else "crawl"
-			set_deferred("speed", speed * (0.58 if kind == "goblin" else 0.44))   # ИЗМЕНЕНО 24.12, 01:25: ползуны ещё −15% (было 0.68 / 0.52).
+			# ИЗМЕНЕНО 26.12.2026, 13:25 (Никита: «ползунам −20 % скорости и больше HP; иногда почему-то ползёт быстро»).
+			#   Почему ползли быстро: ползуны-«бегуны» получали другую анимацию (crawl_run) и 1.8 м/с — вчетверо быстрее обычных.
+			#   Теперь все ползуны одинаково медленные (≈ 0.32 м/с), а HP у них в 1.7 раза больше.
+			_walk_anim = "crawl"
+			set_deferred("speed", 0.32)
+			max_hp *= 1.7
+			hp = max_hp   # ИЗМЕНЕНО 24.12, 01:25: ползуны ещё −15% (было 0.68 / 0.52).
 			# ИЗМЕНЕНО 24.12, 03:30: ползуны на 20% медленнее (было 0.85 / 0.65)
 		"shamble":
 			set_deferred("speed", speed * 0.6)
@@ -368,6 +378,10 @@ func _physics_process(delta: float) -> void:
 		_shock_timer -= delta
 		if _shock_timer <= 0.0:
 			_overlay.albedo_color = _current_color()
+	# ИЗМЕНЕНО 26.12.2026, 15:08: лезет на предмет. В прыжке оглушение и толчки не действуют (иначе он завис бы в воздухе), стоя наверху — оглушить можно
+	if not _climb.is_empty() and (_stun_timer <= 0.0 or _climb.phase in ["up", "down"]):
+		_climb_step(delta)
+		return
 	if _stun_timer > 0.0:
 		_stun_timer -= delta
 		_model.position.x = randf_range(-0.05, 0.05)
@@ -383,6 +397,17 @@ func _physics_process(delta: float) -> void:
 		_intro_t -= delta
 		if _intro_t <= 0.0:
 			_play(_walk_anim, 0.3)
+		return
+	# ИЗМЕНЕНО 26.12.2026, 13:25 (Никита: «анимация получения урона и остановка на месте»): ВЗДРОГНУЛ — 0.28 с стоит, тело отбрасывает назад
+	#   и возвращает (синус: 0 → пик → 0), анимация шага на это время почти замирает.
+	_flinch_cd -= delta
+	if _flinch_t > 0.0:
+		_flinch_t -= delta
+		_model.rotation.x = -0.38 * sin(PI * clampf(_flinch_t / FLINCH, 0.0, 1.0))
+		if _anim:
+			_anim.speed_scale = 0.08
+		if _flinch_t <= 0.0:
+			_model.rotation.x = 0.0
 		return
 	if flying:
 		_animate_wings()
@@ -411,11 +436,17 @@ func _physics_process(delta: float) -> void:
 			var steer := _avoid(move)
 			move *= steer.x          # впереди кто-то вплотную → притормозил
 			side = steer.y           # шаг вбок, чтобы обойти
+			_climb_look()
+			if not _climb.is_empty():
+				return
 			# ИЗМЕНЕНО 24.12, 20:00: обход препятствий (машины, дома, бочки) — шаг вбок, как от соседа
 			var bside := _blockers_steer(delta)
 			if bside != 0.0:
 				side += bside
 				move *= 0.55                 # обходя, вперёд идёт медленнее
+			# ИЗМЕНЕНО 26.12.2026, 13:25: шаг вбок сглажен (lerpf помнит прошлый кадр) — зомби сворачивает плавно, а не дёргается влево-вправо
+			_side_v = lerpf(_side_v, clampf(side, -move * 1.6 - 0.004, move * 1.6 + 0.004), 0.12)
+			side = _side_v
 			position.x = _clamp_x(position.x + side)
 			if target_x != null:
 				target_x = clampf(target_x + side, -FIELD_HALF_X, FIELD_HALF_X)   # обошёл — новая «своя» линия
@@ -471,6 +502,7 @@ func _physics_process(delta: float) -> void:
 # Возвращает Vector2: x — множитель скорости вперёд (0.15…1), y — сдвиг вбок за этот кадр (м).
 # ===============================================================
 const BODY_R := {"goblin": 0.45, "orc": 0.6, "cyclops": 1.1, "golem": 1.2, "catapult": 0.6, "trebuchet": 0.95}   # ИЗМЕНЕНО 23.12, 01:50 (Last Wall): теперь это пешие зомби, а не машины
+const FLINCH := 0.28                 # секунд длится вздрагивание
 const FIELD_HALF_X := 11.5   # ИЗМЕНЕНО 25.12, 00:20: стена шире полосы дороги — зомби подходят к ней по всей ширине (было 9)
 const LOOK_AHEAD := 2.2       # м: насколько заранее замечаем того, кто впереди (подобрано тестом: 1.2 — вставали в очередь)
 
@@ -487,8 +519,10 @@ func _avoid(move: float) -> Vector2:
 		var need: float = my_r + BODY_R.get(other.get("kind"), 0.6)
 		var dist := Vector2(dx, dz).length()
 		# 1) растолкаться, если уже пересеклись
-		if dist < need and dist > 0.001:
-			var push := (need - dist) * 0.5
+		# ИЗМЕНЕНО 26.12.2026, 13:25 (Никита: «зомби дрожат»): двое толкали друг друга каждый кадр на полное перекрытие — туда-сюда, отсюда дрожь.
+		#   Теперь лёгкое касание (до 8 см) не считаем, а раздвигаемся понемногу, не больше 2.5 см за кадр.
+		if dist < need - 0.08 and dist > 0.001:
+			var push := minf((need - dist) * 0.2, 0.025)
 			position.x += dx / dist * push
 			position.z -= dz / dist * push * 0.5      # назад — слабее (иначе толпа «пружинит»)
 		elif dist <= 0.001:
@@ -519,12 +553,15 @@ func _clamp_x(v: float) -> float:
 #   дёргался бы влево-вправо каждый кадр.
 var _block_dir := 0.0
 var _block_t := 0.0
+var _side_v := 0.0                   # сглаженный шаг вбок за кадр
+var _flinch_t := 0.0                 # сколько ещё секунд зомби стоит, дёрнувшись от попадания
+var _flinch_cd := 0.0                # пауза до следующего такого «вздрагивания»
 
 func _blockers_steer(delta: float) -> float:
 	if Blockers.LIST.is_empty():
 		return 0.0
 	var r: float = BODY_R.get(kind, 0.6) * scale.x
-	var d := Blockers.steer(Vector2(position.x, position.z), r, 2.6, FIELD_HALF_X)
+	var d := Blockers.steer(Vector2(position.x, position.z), r, 2.6, FIELD_HALF_X, _climb_b)
 	if d != 0.0:
 		if _block_t <= 0.0 or _block_dir == 0.0:
 			_block_dir = d
@@ -542,10 +579,186 @@ func _blockers_push() -> void:
 	if Blockers.LIST.is_empty():
 		return
 	var r: float = BODY_R.get(kind, 0.6) * scale.x * 0.8
-	var sh := Blockers.push_out(Vector2(position.x, position.z), r)
+	var sh := Blockers.push_out(Vector2(position.x, position.z), r, _climb_b)
 	if sh != Vector2.ZERO:
+		sh = sh.limit_length(0.06)    # ИЗМЕНЕНО 26.12.2026, 13:25: выталкиваем плавно, а не прыжком на полметра
 		position.x += sh.x            # ИЗМЕНЕНО 25.12, 00:30: выталкивание не ограничиваем краем (у края поля зомби «залипал» между машиной и границей)
 		position.z += sh.y
+
+
+# ===============================================================
+# ЧЕРЕЗ ПРЕДМЕТЫ (ИЗМЕНЕНО 26.12.2026, 15:08; Никита: «не как болванчик: запрыгнул, прошёл по машине и спрыгнул»)
+#   1) _climb_look — впереди машина, бочка или блок? Решаем ОДИН раз на предмет: лезть или обойти (бегун лезет чаще, заражённый реже).
+#   2) _climb_step — сам переход, по шагам (phase):
+#      squat — присел перед прыжком → up — летит вверх (бегун) или карабкается на руках (заражённый) → walk — идёт по верху, пригнувшись;
+#      капот ниже крыши — ещё один маленький прыжок → down — спрыгнул, падает по силе тяжести → land — приземлился на согнутые ноги.
+#   Высоту берём у предмета (Blockers.height), поэтому ноги стоят на железе, а не в воздухе.
+#   Громила и бронированный не лезут: бочку сшибают, машину обходят. Ползун и раздутый — только обходят.
+# ===============================================================
+const CLIMB_CHANCE := {"goblin": 0.85, "orc": 0.6, "catapult": 0.5}
+const GRAVITY := 11.0
+var _climb := {}                      # что сейчас делает: {phase, t, T, z0, z1, y0, y1, vy, …}; пусто — обычная ходьба
+var _climb_b := {}                    # предмет, на который решил лезть
+var _climb_no: Array = []             # предметы, которые решил обойти
+
+func _climb_look() -> void:
+	var crusher := kind in ["cyclops", "golem"]
+	if Blockers.LIST.is_empty() or (not crusher and (not CLIMB_CHANCE.has(kind) or _walk_anim.begins_with("crawl"))):
+		return
+	var p := Vector2(position.x, position.z)
+	if _climb_b.is_empty():
+		var b := Blockers.ahead(p, 2.8)
+		if b.is_empty() or b.climb.is_empty() or _climb_no.has(b.c):
+			return
+		var yes: bool = b.climb.kind == "barrel" if crusher else (b.users < b.climb.max and randf() < CLIMB_CHANCE[kind])
+		if not yes:
+			_climb_no.append(b.c)              # помним место предмета, а не сам словарь: сравнить дешевле
+			return
+		_climb_b = b
+		b.users += 1
+		return
+	# уже решил: идёт прямо; толкнули в сторону и предмета впереди больше нет — передумал
+	var now := Blockers.ahead(p, 3.2)
+	if now.is_empty() or not is_same(now, _climb_b):
+		_climb_release()
+		return
+	var near := Blockers.ahead(p, 0.5 if not crusher else BODY_R[kind])
+	if near.is_empty() or not is_same(near, _climb_b):
+		return
+	if crusher:
+		Effects.play_sound("big_hit")
+		_dust_at_feet()
+		var b2 := _climb_b
+		_climb_release()
+		Blockers.smash(b2)
+		return
+	_climb = {"phase": "squat", "t": 0.0, "T": 0.14 if kind == "goblin" else 0.3}
+
+
+func _climb_release() -> void:
+	if not _climb_b.is_empty():
+		_climb_b.users = maxi(_climb_b.users - 1, 0)
+		_climb_no.append(_climb_b.c)
+	_climb_b = {}
+
+
+# Верх предмета под точкой z (x не меняется). −1 — предмета там уже нет
+func _top(z: float) -> float:
+	return Blockers.height(_climb_b, Vector2(position.x, z))
+
+
+# НАЧАТЬ ПРЫЖОК на высоту y1 в точку z1. Скорость вверх — ровно такая, чтобы подняться на 22 см выше края: v = √(2·g·h).
+#   Время — пока поднимется и опустится на край. Поэтому на высокую крышу прыжок дольше, чем на бочку.
+func _climb_up(z1: float, y1: float, hands: bool) -> void:
+	var rise := maxf(y1 - position.y, 0.0) + 0.22
+	var vy := sqrt(2.0 * GRAVITY * rise)
+	var time := (vy + sqrt(2.0 * GRAVITY * 0.22)) / GRAVITY
+	_climb = {"phase": "up", "t": 0.0, "T": 0.9 if hands else time, "z0": position.z, "z1": z1, "y0": position.y, "y1": y1, "vy": vy, "hands": hands}
+
+
+func _climb_step(delta: float) -> void:
+	var c := _climb
+	c.t += delta
+	var k: float = clampf(c.t / c.get("T", 1.0), 0.0, 1.0)
+	match c.phase:
+		"squat":                                       # приседает и наклоняется — видно, что сейчас прыгнет
+			_model.position.y = -0.2 * k
+			_model.rotation.x = 0.35 * k
+			if k >= 1.0:
+				var z1 := position.z + 0.3
+				while _top(z1) < 0.0 and z1 < position.z + 1.2:
+					z1 += 0.1
+				if _top(z1) < 0.0:                     # предмет уже убрали (сшиб громила)
+					_climb_end()
+					return
+				_climb_up(z1 + 0.25 if _top(z1 + 0.25) > 0.0 else z1, _top(z1), kind != "goblin")
+		"up":
+			if c.hands:                                # карабкается: сначала тянется вверх, потом наваливается вперёд
+				_play("crawl", 0.15, 2.2)
+				position.y = lerpf(c.y0, c.y1, smoothstep(0.0, 0.8, k))
+				position.z = lerpf(c.z0, c.z1, pow(k, 1.7))
+				_model.position.y = 0.0
+				_model.rotation.x = 1.0 * (1.0 - smoothstep(0.35, 1.0, k))
+				if kind == "orc" and not c.has("luck") and k > 0.6:      # один из десяти срывается и падает на спину
+					c["luck"] = randf()
+					if c.luck < 0.1:
+						position = Vector3(position.x, 0.0, c.z0 - 0.3)
+						_climb_end()
+						_stumble_fall()
+						return
+			else:                                      # прыжок: обычная формула броска y = v·t − g·t²/2
+				position.y = c.y0 + c.vy * c.t - GRAVITY * c.t * c.t / 2.0
+				position.z = lerpf(c.z0, c.z1, k)
+				_model.position.y = -0.2 * (1.0 - k)
+				_model.rotation.x = lerpf(0.35, 0.15, k)
+			if k >= 1.0:
+				position.y = c.y1
+				Blockers.bump(_climb_b, 1.0 if kind != "goblin" else 0.6)
+				Effects.play_sound("wall_hit" if _climb_b.climb.kind == "car" else "bite")
+				_climb = {"phase": "walk", "t": 0.0, "hold": 0.14 if kind == "goblin" else 0.28}
+		"walk":
+			var here := _top(position.z)
+			if c.t < c.hold:                           # выпрямляется после прыжка
+				_model.position.y = -0.14 * (1.0 - c.t / c.hold)
+				_model.rotation.x = 0.25
+				_play(_walk_anim, 0.2, 0.4)
+				return
+			var move: float = speed * slow_mult * (0.75 if kind == "goblin" else 0.85) * delta
+			var next := _top(position.z + 0.3)
+			_model.position.y = 0.0
+			_model.rotation.x = 0.22                   # идёт пригнувшись, балансирует
+			_model.rotation.z = sin(_time * 7.0) * 0.06
+			_model.rotation.y = 0.0
+			if next < 0.0:                             # впереди край — спрыгивает: небольшой толчок вверх, дальше падает сам
+				_climb = {"phase": "down", "t": 0.0, "vy": 1.6 if kind == "goblin" else 0.6, "y0": position.y, "z0": position.z, "vz": clampf(speed, 1.5, 3.2)}
+				return
+			if next > here + 0.12:                     # капот → крыша
+				_climb_up(position.z + 0.45, next, kind != "goblin")
+				_climb.T = minf(_climb.T, 0.7)
+				return
+			position.z += move
+			progress += move
+			position.y = move_toward(position.y, _top(position.z), delta * 4.0)      # крыша → капот: сползает плавно
+			_animate_walk(move)
+		"down":
+			position.y = c.y0 + c.vy * c.t - GRAVITY * c.t * c.t / 2.0
+			position.z = c.z0 + c.vz * c.t
+			_model.rotation.x = 0.1
+			var ground := 0.09 if absf(position.x) < 3.7 and position.z > -34.0 and position.z < 2.0 else 0.0
+			if position.y <= ground:
+				position.y = ground
+				_dust_at_feet()
+				_climb_release()
+				_climb = {"phase": "land", "t": 0.0, "T": 0.22 if kind == "goblin" else 0.4}
+		"land":                                        # гасит удар ногами: присел глубоко и встал
+			_model.position.y = -0.28 * sin(k * PI)
+			_model.rotation.x = 0.4 * sin(k * PI)
+			if k >= 1.0:
+				_climb_end()
+
+
+# Закончил (или сорвался): обычная ходьба
+func _climb_end() -> void:
+	_climb_release()
+	_climb = {}
+	_model.position.y = 0.0
+	_model.rotation.x = 0.0
+	_model.rotation.z = 0.0
+	_play(_walk_anim, 0.2)
+
+
+# УБИЛИ НАВЕРХУ: тело скатывается к ближайшему краю и падает на землю, а не застывает на крыше
+func _climb_fall() -> void:
+	var b := _climb_b
+	_climb = {}
+	_climb_release()
+	if b.is_empty() or position.y < 0.3:
+		return
+	var out := Blockers.push_out(Vector2(position.x, position.z), 0.6)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(self, "position:x", position.x + out.x, 0.55)
+	tw.tween_property(self, "position:z", position.z + out.y, 0.55)
+	tw.tween_property(self, "position:y", 0.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 
 # Повернуть тело в сторону движения (плавно). Прямо к стене — 0; шаг вбок — поворот на угол обхода.
@@ -899,7 +1112,7 @@ var _knock_t := 0.0         # сколько секунд осталось ле�
 
 func knock_back(meters: float) -> void:
 	var m: float = meters * _type.knock
-	if m <= 0.0 or _sieging:
+	if m <= 0.0 or _sieging or not _climb.is_empty():
 		return
 	_knock_left += m
 	_knock_t = KNOCK_TIME
@@ -949,6 +1162,7 @@ const SOURCE_COLORS := {
 	"fire": Color(1.0, 0.5, 0.1),            # горение
 	"tesla": Color(0.4, 1.0, 0.9),           # тесла — бирюзовый
 	"steam": Color(0.95, 0.97, 1.0),         # паровой клапан — белый
+	"hero": Color(0.55, 0.9, 1.0),           # ИЗМЕНЕНО 26.12, 00:50: герои — голубой
 	"spikes": Color(0.75, 0.75, 0.75),       # шипы стены — серый
 }
 
@@ -971,6 +1185,13 @@ func take_damage(amount: float, source: String = "") -> void:
 	_update_hp_bar()
 	if hp <= 0.0:
 		_die()
+		return
+	# ИЗМЕНЕНО 26.12.2026, 13:25: вздрагивает от заметного попадания (от 6 % здоровья) не чаще раза в 1.6 с, иначе пулемёт держал бы его на месте.
+	#   Огонь, шипы, летуны, бронированные и те, кто уже бьёт стену или стреляет, — без остановки.
+	if amount >= max_hp * 0.06 and _flinch_cd <= 0.0 and not flying and not _at_gate and not _sieging and _climb.is_empty() \
+			and kind != "golem" and source not in ["fire", "spikes"]:
+		_flinch_t = FLINCH
+		_flinch_cd = 1.6
 
 
 # ===============================================================
@@ -978,6 +1199,7 @@ func take_damage(amount: float, source: String = "") -> void:
 # ===============================================================
 func _die() -> void:
 	_dead = true
+	_climb_fall()                  # был на машине — тело скатится на землю
 	remove_from_group("enemies")   # сразу: башни больше не целятся
 	remove_from_group("enemies_leaving")
 	died.emit(self)                # опыт — сразу, анимация — потом
@@ -1242,21 +1464,42 @@ func _fall_from_sky() -> void:
 # ===============================================================
 # ИЗМЕНЕНО (21:20): ГАРПИЯ-БОМБАРДИРОВЩИК
 # ===============================================================
-# Ядро в когтях: тёмный шар под телом (часть _model — качается вместе с гарпией)
+# ИЗМЕНЕНО 25.12, 19:30 (ChatGPT, задание 4, часть C): вместо чугунного ядра — КИСЛОТНЫЙ ПУЗЫРЬ (fx/harpy_drop.png).
+#   Картинку рисует Effects.acid_sac — та же функция делает и падающий пузырь, поэтому они одинаковые.
 func _build_bomb() -> void:
-	_bomb = MeshInstance3D.new()
-	var ball := SphereMesh.new()
-	ball.radius = 0.22
-	ball.height = 0.44
-	ball.radial_segments = 8
-	ball.rings = 4
-	_bomb.mesh = ball
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.15, 0.15, 0.17)
-	mat.metallic = 0.6
-	_bomb.material_override = mat
-	_bomb.position = Vector3(0, -0.45, 0.05)
+	_bomb = Effects.acid_sac(0.5)
+	_bomb.position = Vector3(0, -0.5, 0.05)
 	_model.add_child(_bomb)
+	_skin_harpy()
+
+
+# КОЖА ЛЕТУНА: на части модели с материалом «Skin» и «Web» (перепонка крыла) кладём текстуру больной кожи.
+#   Триплан: у модели нет развёртки, картинка проецируется с трёх сторон. НЕ по мировым координатам
+#   (world_triplanar выключен), иначе при полёте узор «плыл» бы по телу.
+#   Материалы общие на всех летунов (static) — не плодим новые на каждого.
+static var _harpy_mats := {}
+
+func _skin_harpy() -> void:
+	for node in _model.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi == _bomb or mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var old := mi.mesh.surface_get_material(i)
+			if old == null or not old.resource_name in ["Skin", "Web"]:
+				continue
+			if not _harpy_mats.has(old.resource_name):
+				var m := StandardMaterial3D.new()
+				m.albedo_texture = load("res://assets/textures/tex_harpy_skin.png")
+				m.normal_enabled = true
+				m.normal_texture = load("res://assets/textures/tex_harpy_skin_n.png")
+				m.albedo_color = Color(1.25, 1.1, 1.05) if old.resource_name == "Skin" else Color(1.0, 0.75, 0.8)
+				m.uv1_triplanar = true
+				m.uv1_scale = Vector3.ONE * 0.9
+				m.roughness = 0.75
+				m.cull_mode = BaseMaterial3D.CULL_DISABLED       # крыло тонкое — видно с обеих сторон
+				_harpy_mats[old.resource_name] = m
+			mi.set_surface_override_material(i, _harpy_mats[old.resource_name])
 
 
 # ИЗМЕНЕНО (решение Никиты 23:40): ВСЕ гарпии несут ядро. Летит к случайной точке стены
@@ -1431,6 +1674,10 @@ func _catapult_roll(delta: float) -> void:
 	var field: float = stop_z - _start_z
 	var share := 0.5 if kind == "trebuchet" else 0.25
 	var arrived := position.z >= stop_z - field * share
+	# ИЗМЕНЕНО 26.12.2026, 13:25 (Никита: «зомби стреляют внутри предметов, а не на дороге»): встаёт стрелять только на чистом месте.
+	#   Рядом машина или бочка — идёт дальше, пока не найдёт свободную землю (но не ближе 5 м к стене).
+	if arrived and position.z < stop_z - 5.0 and Blockers.push_out(Vector2(position.x, position.z), 1.1) != Vector2.ZERO:
+		arrived = false
 	if arrived:
 		_sieging = true
 		_attack_timer = 1.5                      # катапульте — быстро поставить
@@ -1616,6 +1863,7 @@ func _blood_spray() -> void:
 #   летят дугой: вверх и в стороны, кувыркаются, падают на землю, лежат и через 4 с уходят в землю.
 #   Модель скелета не «режем» — это дорого; куски — простые бруски, но с кровью и разлётом это читается.
 func _gib() -> void:
+	Effects.play_sound("gore")                        # ИЗМЕНЕНО 26.12.2026, 12:35
 	var h: float = _type.get("height", 1.8)
 	if _model:
 		_model.visible = false

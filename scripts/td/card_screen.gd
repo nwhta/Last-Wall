@@ -11,6 +11,7 @@
 # PROCESS_MODE_ALWAYS — экран работает даже когда игра на паузе (иначе кнопки бы не нажимались).
 extends CanvasLayer
 const UISkin = preload("res://scripts/ui/skin.gd")   # ИЗМЕНЕНО (21.12, 23:10)
+const Effects = preload("res://scripts/td/effects.gd")   # ИЗМЕНЕНО 25.12, 19:30: звуки раздачи карт
 
 signal card_picked(card_id)
 signal reroll_pressed
@@ -23,6 +24,7 @@ var _root: Control
 var _dim: ColorRect
 var _cards_box: VBoxContainer   # ИЗМЕНЕНО (22.12, 02:25): снова СТОЛБИКОМ — на телефоне в ряд было слишком мелко
 var _title: Label
+var _rays: TextureRect          # ИЗМЕНЕНО 25.12, 19:30: золотые лучи крутятся за словами «Уровень N»
 var _reroll_button: Button
 var _pick_root: Control      # слой режима «выбор башни»
 var _pick_hint: Label
@@ -47,6 +49,16 @@ func _build() -> void:
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(_dim)
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	# ИЗМЕНЕНО 25.12, 19:30 (задание 5, часть C): лучи за заголовком. Лежат ПОД картами (добавлены раньше них).
+	_rays = TextureRect.new()
+	_rays.texture = UISkin.tex("arcade/arc_levelup_rays")
+	_rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_rays)
+	_rays.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_rays.offset_top = -85
+	_rays.modulate.a = 0.6                       # вполсилы — чтобы заголовок читался
+	_rays.pivot_offset = Vector2(256, 256)       # крутим вокруг середины картинки 512 × 512
 
 	# --- Режим 1: карты (колонка по центру) ---
 	var column := VBoxContainer.new()
@@ -88,6 +100,12 @@ func _build() -> void:
 	_pick_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
+# ИЗМЕНЕНО 25.12, 19:30: медленно крутит лучи, пока экран карт открыт (0.35 рад/с ≈ оборот за 18 с).
+func _process(delta: float) -> void:
+	if visible:
+		_rays.rotation += delta * 0.35
+
+
 # ===============================================================
 # РЕЖИМ 1: показать 3 карты
 #   offer — id карт; combos — какие из них с «КОМБО»; rerolls — сколько перетасовок осталось
@@ -97,11 +115,14 @@ func show_offer(level: int, offer: Array, combos: Array, rerolls: int) -> void:
 	_dim.color.a = 0.6
 	_pick_root.visible = false
 	_cards_box.get_parent().visible = true
+	_rays.visible = true
 	_title.text = tr("Level %d — choose an upgrade") % level
 	for child in _cards_box.get_children():
 		child.queue_free()
-	for card_id in offer:
-		_cards_box.add_child(_make_card(card_id, combos.has(card_id)))
+	for i in offer.size():
+		var card_node := _make_card(offer[i], combos.has(offer[i]))
+		_cards_box.add_child(card_node)
+		_deal(card_node, i, Cards.CARDS[offer[i]].rarity)   # ИЗМЕНЕНО 25.12, 19:30: карты «выпрыгивают» по очереди
 	_reroll_button.text = tr("Reroll (%d)") % rerolls
 	_reroll_button.disabled = rerolls <= 0
 
@@ -144,6 +165,72 @@ func _card_icon(card_id: String, card: Dictionary) -> String:
 #   описание (26). Редкость видна по цвету надписи и оттенку доски: синяя — редкая, фиолетовая — эпическая,
 #   золотистая — постройка башни. Шрифты крупные — читается на телефоне.
 const RARITY_TINT := {"common": Color(1, 1, 1), "rare": Color(0.8, 0.9, 1.15), "epic": Color(1.1, 0.85, 1.2), "build": Color(1.15, 1.05, 0.8)}
+# ИЗМЕНЕНО 25.12, 19:30 (задание 5, часть B): рамка карты — по редкости: серая, синяя, фиолетовая, золотая (новая башня).
+#   ChatGPT нарисовал карты ВЫСОКИМИ (400×560). Три таких в ряд на телефоне — мелкий текст, от него мы уже
+#   уходили. Поэтому из верха, середины и низа той же рамки собрана ШИРОКАЯ карта (arc_wide_*), а раскладка прежняя.
+const WIDE := {"common": "common", "rare": "rare", "epic": "epic", "build": "legend"}
+const GLOW := {"rare": "rare", "epic": "epic", "build": "legend"}      # у обычной карты ореола нет
+
+
+# РАЗДАТЬ КАРТУ: появляется с задержкой 0.12 с после предыдущей, из маленькой в полный размер с отскоком.
+#   У редких — звук «дзынь» и полоса блика, которая пробегает по карте.
+func _deal(card_node: Control, i: int, rarity: String) -> void:
+	card_node.modulate.a = 0.0
+	card_node.scale = Vector2(0.7, 0.7)
+	var tw := card_node.create_tween()
+	tw.tween_interval(0.12 * i)
+	tw.tween_callback(func():
+		card_node.pivot_offset = card_node.size * 0.5       # размер известен только теперь, после раскладки
+		card_node.modulate.a = 1.0
+		Effects.play_sound("card_rare" if GLOW.has(rarity) else "card_flip"))
+	tw.tween_property(card_node, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if GLOW.has(rarity):
+		tw.tween_callback(_shine.bind(card_node))
+
+
+# БЛИК: белая диагональная полоса проезжает слева направо. Лежит в «окошке» с clip_contents —
+#   всё, что за краем карты, обрезается.
+func _shine(card_node: Control) -> void:
+	if not is_instance_valid(card_node):
+		return
+	var window := Control.new()
+	window.clip_contents = true
+	window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card_node.add_child(window)
+	var streak := TextureRect.new()
+	streak.texture = UISkin.tex("arcade/arc_card_shine")
+	streak.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	streak.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	streak.modulate.a = 0.55
+	window.add_child(streak)
+	streak.size = Vector2(170, card_node.size.y * 1.4)
+	streak.position = Vector2(-200, -card_node.size.y * 0.2)
+	var tw := streak.create_tween()
+	tw.tween_property(streak, "position:x", card_node.size.x + 60.0, 0.6)
+	tw.tween_callback(window.queue_free)
+
+
+# ОРЕОЛ редкой карты: мягкое цветное свечение ПОЗАДИ неё (show_behind_parent), на 26 px шире с каждой стороны.
+func _glow(card_node: Control, rarity: String) -> void:
+	var layer := Control.new()                        # карта — контейнер и растягивает детей; слой берёт это на себя
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.show_behind_parent = true
+	card_node.add_child(layer)
+	var halo := NinePatchRect.new()
+	halo.texture = UISkin.tex("arcade/arc_rarity_glow_" + GLOW[rarity])
+	halo.region_rect = Rect2(12, 12, 232, 328)
+	halo.patch_margin_left = 50
+	halo.patch_margin_right = 50
+	halo.patch_margin_top = 50
+	halo.patch_margin_bottom = 50
+	halo.show_behind_parent = true
+	halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(halo)
+	halo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	halo.offset_left = -52
+	halo.offset_right = 52
+	halo.offset_top = -46
+	halo.offset_bottom = 46
 
 
 func _make_card(card_id: String, combo: bool) -> Control:
@@ -156,13 +243,13 @@ func _make_card(card_id: String, combo: bool) -> Control:
 	var button := PanelContainer.new()
 	button.custom_minimum_size = Vector2(0, 0)   # ИЗМЕНЕНО 23.12, 17:45 (отзыв Никиты: высота — только по тексту, без лишнего)
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
-	var tint: Color = RARITY_TINT.get(card.rarity, Color.WHITE)
-	tint.a = 1.0
 	# поля (content margin) 40/42 — чтобы текст не налезал на латунные камни сверху и снизу рамки
 	# ИЗМЕНЕНО 23.12, 17:45 (отзыв Никиты: «плашка должна быть по тексту полностью»):
 	# рамка — panel_small (тонкий стальной обод ~12 px вместо толстой балки panel_big).
 	# Поля 26/22 — чуть больше обода: медальон и текст стоят ВНУТРИ рамки, ничего не вылезает.
-	button.add_theme_stylebox_override("panel", UISkin.box("panel_small", Vector4(26, 22, 26, 22), tint))
+	button.add_theme_stylebox_override("panel", UISkin.box("arcade/arc_wide_" + WIDE.get(card.rarity, "common"), Vector4(34, 30, 34, 38)))   # ИЗМЕНЕНО 25.12, 19:30
+	if GLOW.has(card.rarity):
+		_glow(button, card.rarity)
 	# нажатие: PanelContainer не кнопка, поэтому ловим касание сами.
 	# Палец опустил → карта темнеет (видно, что нажал); поднял над картой → выбор.
 	button.gui_input.connect(func(ev: InputEvent):
@@ -184,7 +271,7 @@ func _make_card(card_id: String, combo: bool) -> Control:
 	medal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ms := StyleBoxFlat.new()
 	ms.bg_color = Color(0.09, 0.07, 0.06)
-	ms.border_color = Color(0.95, 0.72, 0.02)   # жёлтый «опасность» — как полосы на кнопках
+	ms.border_color = rarity_color              # ИЗМЕНЕНО 25.12, 19:30: обод — цвета редкости, как рамка
 	ms.set_border_width_all(5)
 	ms.set_corner_radius_all(75)
 	medal.add_theme_stylebox_override("panel", ms)
@@ -206,6 +293,8 @@ func _make_card(card_id: String, combo: bool) -> Control:
 	meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	meta.add_theme_constant_override("separation", 10)
 	col.add_child(meta)
+	if card.rarity in ["rare", "epic"]:         # ИЗМЕНЕНО 25.12, 19:30: камешек редкости перед словом
+		meta.add_child(UISkin.icon("../arcade/arc_gem_" + card.rarity, 30))
 	meta.add_child(_label(tr(Cards.RARITY_NAMES[card.rarity]), 22, rarity_color))
 	meta.add_child(_label("· " + tr(Cards.TARGET_NAMES[card.target]), 22, Color(0.82, 0.8, 0.74)))
 	if combo:                                   # значок КОМБО — в правом верхнем углу карты, не в строке
@@ -238,9 +327,9 @@ func _make_card(card_id: String, combo: bool) -> Control:
 
 
 # ИЗМЕНЕНО 23.12 18:40: НОВАЯ функция — свободная ширина под текст карты.
-# экран − поля колонки (2×20) − поля рамки (26+26) − медальон 150 − промежуток 18 − запас 6.
+# экран − поля колонки (2×20) − поля рамки (34+34) − медальон 150 − промежуток 18 − запас 6.
 func _text_width() -> float:
-	return maxf(120.0, get_viewport().get_visible_rect().size.x - 40.0 - 52.0 - 150.0 - 18.0 - 6.0)
+	return maxf(120.0, get_viewport().get_visible_rect().size.x - 40.0 - 68.0 - 150.0 - 18.0 - 6.0)
 
 
 # ИЗМЕНЕНО 23.12 18:40: НОВАЯ функция — окно поменяло размер.
@@ -274,6 +363,7 @@ func _badge(text: String, color: Color) -> PanelContainer:
 func show_tower_pick(card_id: String, spots: Array, camera: Camera3D) -> void:
 	visible = true   # ИЗМЕНЕНО: тестер-панель открывает выбор места сразу, минуя экран карт
 	_cards_box.get_parent().visible = false
+	_rays.visible = false
 	_pick_root.visible = true
 	_dim.color.a = 0.25  # башни должны быть хорошо видны
 	for child in _pick_root.get_children():

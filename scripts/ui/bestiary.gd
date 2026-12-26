@@ -11,6 +11,11 @@ extends RefCounted
 const EnemyScript = preload("res://scripts/td/enemy.gd")
 const UISkin = preload("res://scripts/ui/skin.gd")
 
+# ИЗМЕНЕНО 25.12, 19:30 (задание 4, часть F): «фото из досье» от ChatGPT — assets/ui/bestiary/dossier_*.png
+const PHOTOS := {"goblin": "runner", "orc": "infected", "cyclops": "brute", "golem": "armored",
+	"harpy": "flyer", "catapult": "spitter", "trebuchet": "bloater"}
+const PHOTO := 128.0           # сторона фото на странице, px
+const INK := Color(0.24, 0.15, 0.08)      # цвет «чернил» на старой бумаге
 const ORDER := ["goblin", "orc", "catapult", "cyclops", "trebuchet", "golem", "harpy"]
 const BASE_HP := 27.0          # = game.gd ENEMY_BASE_HP (HP на 1-й волне)
 const SPEED_MULT := 0.66       # = game.gd ENEMY_SPEED_MULT
@@ -42,51 +47,68 @@ static func build(width: float) -> VBoxContainer:
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 10)
 	var seen: Array = Profile.seen_enemies
-	list.add_child(_label(_t("Monsters met: %d / %d") % [seen.size(), ORDER.size()], 20, Color(0.8, 0.78, 0.7), width))
+	list.add_child(_label(_t("Monsters met: %d / %d") % [seen.size(), ORDER.size()], 20, Color(1.0, 0.85, 0.45), width))
 	for kind in ORDER:
 		list.add_child(_entry(kind, seen.has(kind), width))
 	return list
 
 
-# Одна страница: слева портрет 84 px, справа — имя, строка цифр, описание и уязвимость.
+# ОДНА СТРАНИЦА ДОСЬЕ. ИЗМЕНЕНО 25.12, 19:30: лист старой бумаги (arc_panel_light), слева фото монстра,
+#   справа имя и 4 характеристики значками, ниже во всю ширину — описание и уязвимость (текст крупнее, чем был).
+#   Монстра ещё не встречали — фото-силуэт с вопросом и «???».
 static func _entry(kind: String, known: bool, width: float) -> Control:
 	var box := PanelContainer.new()
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.08, 0.07, 0.06, 0.9)
-	st.border_color = Color(0.45, 0.38, 0.25)
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(8)
-	st.content_margin_left = 10
-	st.content_margin_right = 10
-	st.content_margin_top = 8
-	st.content_margin_bottom = 8
-	box.add_theme_stylebox_override("panel", st)
+	box.add_theme_stylebox_override("panel", UISkin.box("arcade/arc_panel_light", Vector4(36, 34, 36, 34)))
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 8)
+	box.add_child(page)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	box.add_child(row)
-	var pic := UISkin.icon(ICONS[kind], 84)
-	if not known:
-		pic.modulate = Color(0, 0, 0, 0.85)                 # силуэт
-	row.add_child(pic)
+	row.add_theme_constant_override("separation", 16)
+	page.add_child(row)
+	row.add_child(UISkin.icon("../bestiary/" + ("dossier_" + PHOTOS[kind] if known else "unknown"), PHOTO))
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 2)
+	col.add_theme_constant_override("separation", 6)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(col)
-	var text_w := width - 84 - 50
+	var full_w := width - 90.0                       # ширина текста под фото
+	var side_w := full_w - PHOTO - 16.0              # ширина текста справа от фото
 	if not known:
-		col.add_child(_label("???", 24, Color(0.6, 0.58, 0.52), text_w))
-		col.add_child(_label(_t("Not met yet. Meet it in battle to study it."), 15, Color(0.55, 0.52, 0.48), text_w))
+		col.add_child(_label("???", 28, INK, side_w))
+		col.add_child(_label(_t("Not met yet. Meet it in battle to study it."), 18, INK.lightened(0.2), side_w))
 		return box
 	var t: Dictionary = EnemyScript.TYPES[kind]
-	col.add_child(_label(_t(NAMES[kind]), 24, Color(1.0, 0.85, 0.45), text_w))
-	var parts := [_t("HP %d") % roundi(BASE_HP * t.hp), _t("Hit %d") % roundi(t.damage),
-		_t("every %.1f s") % t.attack, _t("Speed %.1f m/s") % (t.speed * SPEED_MULT)]
+	col.add_child(_label(_t(NAMES[kind]), 28, Color(0.6, 0.1, 0.06), side_w))
+	var stats := GridContainer.new()                 # значки в 2 столбца
+	stats.columns = 2
+	stats.add_theme_constant_override("h_separation", 18)
+	stats.add_theme_constant_override("v_separation", 4)
+	col.add_child(stats)
+	stats.add_child(_stat("hp", str(roundi(BASE_HP * t.hp))))
+	stats.add_child(_stat("damage", ("%.1f" % t.damage).trim_suffix(".0")))   # ИЗМЕНЕНО 25.12, 20:30: «3.5» и «12», а не «4» и «12.0»
+	stats.add_child(_stat("speed", _t("%.1f m/s") % (t.speed * SPEED_MULT)))
+	stats.add_child(_stat("attack_rate", _t("%.1f s") % t.attack))
+	var about := _t(ABOUT[kind])
 	if t.flying:
-		parts.append(_t("flies"))
-	col.add_child(_label(" · ".join(parts), 15, Color(1.0, 0.75, 0.5), text_w))
-	col.add_child(_label(_t(ABOUT[kind]), 15, Color(0.85, 0.82, 0.75), text_w))
-	col.add_child(_label(_t("Weak spot:") + " " + _t(WEAK[kind]), 15, Color(0.6, 0.95, 0.6), text_w))
+		about = _t("Flies.") + " " + about
+	page.add_child(_label(about, 18, INK, full_w))
+	var weak := HBoxContainer.new()
+	weak.add_theme_constant_override("separation", 10)
+	weak.add_child(UISkin.icon("../bestiary/stat_weak", 36))
+	weak.add_child(_label(_t(WEAK[kind]), 18, Color(0.12, 0.36, 0.1), full_w - 46.0))
+	page.add_child(weak)
 	return box
+
+
+# ХАРАКТЕРИСТИКА: значок (сердце, кулак, нога, часы) и число. Значок понятен без перевода.
+static func _stat(icon_name: String, value: String) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	h.add_child(UISkin.icon("../bestiary/stat_" + icon_name, 34))
+	var l := _label(value, 22, INK, 0.0)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	h.add_child(l)
+	return h
 
 
 static func _label(text: String, size: int, color: Color, width: float) -> Label:

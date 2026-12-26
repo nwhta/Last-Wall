@@ -36,45 +36,97 @@ const COST_GROWTH := 1.7                   # каждый следующий у�
 const STORAGE_HOURS := 24.0                # ИЗМЕНЕНО: склад здания вмещает 24 часа работы
 const RES_NAMES := {"gold": "Coins", "wood": "Wood", "stone": "Stone", "metal": "Metal", "steam": "Steam"}   # ИЗМЕНЕНО: ключи перевода
 
-# ЗДАНИЯ ЗАМКА. cost — цена 1-го уровня; produce — ИЗМЕНЕНО: сколько выпускает В ЧАС (на 1 уровень);
-# effect — бонус в бою (на 1 уровень). Имена/описания — ключи перевода.
+# ИЗМЕНЕНО 25.12, 23:30 (План 1; Никита утвердил таблицу): ЗДАНИЙ 8 ВМЕСТО 14.
+#   Было 14 зданий, почти каждое — с одним маленьким бонусом: игрок не помнил, что за что отвечает.
+#   Теперь у каждого здания своя роль, а бонусы лишних зданий перешли к оставшимся (см. MERGED ниже).
+#   cost — цена 1-го уровня: СУММА цен всех зданий, которые сюда вошли (иначе 2–3 бонуса стоили бы как один);
+#   produce — сколько выпускает В ЧАС на 1 уровень. Имена и описания — ключи перевода.
+#   id оставлены старые (boiler, sawmill, market, armory): по ним записаны сохранения игроков.
 const BUILDINGS := {
-	# ИЗМЕНЕНО (23:54): котёл переехал в донжон — это «Королевский замок» (id прежний: сохранения не ломаются)
-	# ИЗМЕНЕНО (23:25): котлы замка не «копят пар на складе», а держат ДАВЛЕНИЕ во всей сети труб
-	"boiler": {"name": "Royal Keep", "desc": "Home of the king and heart of the castle.",   # ИЗМЕНЕНО 08:20: без пара
-		"cost": {"wood": 30, "metal": 20}, "produce": {}},
-	"sawmill": {"name": "Sawmill", "desc": "Cuts wood every hour.",
-		"cost": {"gold": 50, "metal": 10}, "produce": {"wood": 20}},   # ИЗМЕНЕНО 23.12, 23:40: ×1.7 (уровней 3, не 5)
-	"foundry": {"name": "Foundry", "desc": "Smelts metal every hour.",
-		"cost": {"gold": 70, "wood": 35}, "produce": {"metal": 13}},   # ИЗМЕНЕНО 23.12, 23:40: ×1.7 (уровней 3, не 5)
-	"market": {"name": "Market", "desc": "Trades and brings coins every hour.",
-		"cost": {"gold": 30, "wood": 40}, "produce": {"gold": 33}},   # ИЗМЕНЕНО 23.12, 23:40: ×1.7 (уровней 3, не 5)
-	"ammo": {"name": "Ammo Factory", "desc": "Better shells and bullets: +5% damage for all towers per level.",
-		"cost": {"gold": 30, "wood": 20, "metal": 45}, "produce": {}},
-	"workshop": {"name": "Wall Workshop", "desc": "Reinforces the wall: +100 wall HP per level.",
-		"cost": {"gold": 20, "wood": 55, "metal": 30}, "produce": {}},
-	# ИЗМЕНЕНО 22.12, 08:40 (решение Никиты): ЭЛЕКТРОСТАНЦИЯ вместо пара — катушки Теслы с молниями.
-	# Электричество — не ресурс на складе, а МОЩНОСТЬ сети в % (как было давление пара).
-	"power": {"name": "Power Plant", "desc": "Tesla coils make electricity for the whole city. More power — faster production and faster towers.",
-		"cost": {"gold": 60, "wood": 20, "stone": 30, "metal": 40}, "produce": {}},
-	# ИЗМЕНЕНО 22.12, 08:25 (решение Никиты): КАМЕНОЛОМНЯ — новое здание, делает камень каждый час
-	"quarry": {"name": "Quarry", "desc": "Cuts stone every hour.",
-		"cost": {"gold": 40, "wood": 30}, "produce": {"stone": 17}},   # ИЗМЕНЕНО 23.12, 23:40: ×1.7 (уровней 3, не 5)
+	# ШТАБ: главное здание. Его уровень — «потолок» для остальных (функция level_cap)
+	"boiler": {"name": "Royal Keep", "desc": "HQ_DESC",
+		"cost": {"gold": 60, "wood": 50, "stone": 30, "metal": 30}, "produce": {}},
+	# ГЕНЕРАТОРЫ + топливный склад: ток и топливо
+	"power": {"name": "Power Plant", "desc": "POWER_DESC",
+		"cost": {"gold": 130, "wood": 55, "stone": 30, "metal": 40}, "produce": {"metal": 13}},
+	# ЛАБОРАТОРИЯ: опыт в бою, исследования и бестиарий
 	"lab": {"name": "Research Lab", "desc": "Studies the monsters: +10% battle XP per level.",
 		"cost": {"gold": 100, "metal": 50}, "produce": {}},
-	# ИЗМЕНЕНО 23.12, 23:40 (Никита утвердил таблицу зданий): 5 НОВЫХ ВОЕННЫХ ЗДАНИЙ аванпоста.
-	# Бонусы считают функции ниже (radio_rerolls, hospital_heal, …), бой (game.gd) их читает.
-	"radio": {"name": "Radio Tower", "desc": "Listens to the other survivors: +1 card reroll in battle per level.",
-		"cost": {"gold": 60, "metal": 40, "stone": 20}, "produce": {}},
-	"hospital": {"name": "Field Hospital", "desc": "After each wave the wall is repaired by 5% per level.",
-		"cost": {"gold": 50, "wood": 30, "metal": 20}, "produce": {}},
-	"armory": {"name": "Armory", "desc": "A random turret is already built at the start of battle (level 3: two).",
-		"cost": {"gold": 90, "metal": 60, "stone": 40}, "produce": {}},
-	"searchlight": {"name": "Searchlight Mast", "desc": "Lights the field: turrets shoot 5% farther per level.",
-		"cost": {"gold": 40, "metal": 35, "stone": 25}, "produce": {}},
-	"helipad": {"name": "Helipad", "desc": "Call an air strike once per battle: hits every zombie on the field.",
-		"cost": {"gold": 120, "metal": 70, "stone": 60}, "produce": {}},
+	# МАСТЕРСКАЯ + патронный цех: прочность стены и урон турелей
+	"workshop": {"name": "Workshop", "desc": "WORKSHOP_DESC",
+		"cost": {"gold": 50, "wood": 75, "metal": 75}, "produce": {}},
+	# КАЗАРМА (был склад вооружения) + медпункт: открывает вкладку «Выжившие»
+	"armory": {"name": "Barracks", "desc": "BARRACKS_DESC",
+		"cost": {"gold": 140, "wood": 30, "stone": 40, "metal": 80}, "produce": {}},
+	# СКЛАД (был склад металлолома) + бетонный завод: металлолом, бетон и окно запасов
+	"sawmill": {"name": "Storehouse", "desc": "STOREHOUSE_DESC",
+		"cost": {"gold": 90, "wood": 30, "metal": 10}, "produce": {"wood": 20, "stone": 17}},
+	# РАДИОВЫШКА + прожектор + вертолётная площадка: открывает вкладку «Вылазки»
+	"radio": {"name": "Radio Tower", "desc": "RADIO_DESC",
+		"cost": {"gold": 220, "metal": 145, "stone": 105}, "produce": {}},
+	# ТОРГОВЕЦ: крышки, открывает вкладку «Магазин»
+	"market": {"name": "Market", "desc": "Trades and brings coins every hour.",
+		"cost": {"gold": 30, "wood": 40}, "produce": {"gold": 33}},
 }
+
+const HQ := "boiler"                       # id штаба
+
+# ИЗМЕНЕНО 25.12, 23:30: УБРАННЫЕ ЗДАНИЯ → куда перешёл их бонус. cost — их старая цена 1-го уровня:
+#   по ней считаем, сколько вернуть игроку, у которого такое здание уже построено.
+const MERGED := {
+	"foundry": {"into": "power", "cost": {"gold": 70, "wood": 35}},
+	"ammo": {"into": "workshop", "cost": {"gold": 30, "wood": 20, "metal": 45}},
+	"hospital": {"into": "armory", "cost": {"gold": 50, "wood": 30, "metal": 20}},
+	"quarry": {"into": "sawmill", "cost": {"gold": 40, "wood": 30}},
+	"searchlight": {"into": "radio", "cost": {"gold": 40, "metal": 35, "stone": 25}},
+	"helipad": {"into": "radio", "cost": {"gold": 120, "metal": 70, "stone": 60}},
+}
+var refund := {}                           # что вернули за убранные здания при этом запуске (хаб покажет один раз)
+
+# ИЗМЕНЕНО 26.12, 00:30: ГЕРОИ. heroes — кто уже на базе и какого уровня; tokens — жетоны каждого; squad — кто стоит на стене.
+const Survivors = preload("res://scripts/td/survivors.gd")
+const BOOSTERS := ["xp", "reroll", "second"]
+var heroes := {}
+var tokens := {}
+var squad: Array = []
+# ИЗМЕНЕНО 26.12, 02:40: ДЕТАЛИ СТАРОГО МИРА из вылазок. Ими будем улучшать стену и турели (следующий шаг).
+const PARTS := ["chip", "motor", "battery", "weapon", "antenna"]
+# ИЗМЕНЕНО 26.12.2026, 13:40 (Никита: «подписать каждую деталь, определить цель; первый уровень — за то, что есть, продвинутые —
+#   за детали из вылазок»). PART_FOR — какие детали нужны зданию. Построить (уровень 1) можно без них. Дальше — нужны.
+const PART_FOR := {"boiler": ["motor", "battery"], "power": ["battery"], "lab": ["chip"], "workshop": ["motor"],
+	"armory": ["weapon"], "sawmill": ["motor"], "radio": ["antenna", "chip"], "market": ["antenna"]}
+const PART_COUNT := [0, 2, 4, 7, 11, 16]      # сколько каждой детали: индекс = нынешний уровень здания
+
+# Сколько деталей стоит следующий уровень здания: {"chip": 2, …}. Для постройки с нуля — пусто.
+func part_cost(id: String) -> Dictionary:
+	var out := {}
+	var n: int = PART_COUNT[mini(building_level(id), PART_COUNT.size() - 1)]
+	if n > 0:
+		for part in PART_FOR.get(id, []):
+			out[part] = n
+	return out
+
+
+# Хватает ли деталей?
+func has_parts(cost: Dictionary) -> bool:
+	for part in cost:
+		if int(parts.get(part, 0)) < cost[part]:
+			return false
+	return true
+
+
+# Каким зданиям нужна эта деталь (для подписи «Нужна: …»).
+func part_used_by(part: String) -> Array:
+	return PART_FOR.keys().filter(func(id): return part in PART_FOR[id])
+
+var parts := {}
+# ИЗМЕНЕНО 26.12.2026, 15:08: кого берём в вылазку и сложность вылазок (0 — первая; прошёл завод — +1, см. raid.gd → RANK_HP)
+var raid_hero := "sarge"
+var raid_rank := 0
+# МАГАЗИН: boosters — сколько усилителей куплено; shop_day — за какой день куплены предложения дня; shop_bought — какие
+var boosters := {"xp": 0, "reroll": 0, "second": 0}
+var shop_day := ""
+var shop_bought: Array = []
 
 var global_level := 1
 var global_xp := 0
@@ -96,6 +148,8 @@ var nickname := ""                         # ИЗМЕНЕНО (23:49): имя и
 
 func _ready() -> void:
 	_load()
+	_update_base()   # ИЗМЕНЕНО 25.12, 23:30: старое сохранение → новые 8 зданий
+	_first_hero()    # ИЗМЕНЕНО 26.12, 00:30: Казарма уже стоит → Сарж на базе
 	# ИЗМЕНЕНО 24.12, 01:25: и при самом первом запуске (сохранения ещё нет) — база открыта, если уровень позволяет
 	if not castle_unlocked and global_level >= CASTLE_LEVEL:
 		castle_unlocked = true
@@ -131,6 +185,12 @@ func finish_run(waves_cleared: int, won: bool, kills: int = 0, wall_intact: bool
 	var produced := {"gold": 0, "wood": 0, "stone": 0, "metal": 0, "steam": 0}
 	for res in RESOURCES:
 		resources[res] += gained[res]
+	# ИЗМЕНЕНО 26.12, 00:30: ЖЕТОНЫ за бой — одному случайному герою: 1 + 1 за каждые 3 волны, победа +3. Только когда есть Казарма.
+	if building_level("armory") > 0 and waves_cleared > 0:
+		var hero := Survivors.random_id()
+		gained["token_id"] = hero
+		gained["tokens"] = 1 + waves_cleared / 3 + (3 if won else 0)
+		add_tokens(hero, gained.tokens)
 	# Опыт и уровни
 	var levels_before := global_level
 	global_xp += gained.xp
@@ -162,6 +222,147 @@ func building_level(id: String) -> int:
 	return buildings.get(id, 0)
 
 
+# ИЗМЕНЕНО 25.12, 23:30: ПОТОЛОК УРОВНЯ. Правило одно: здание не может быть выше Штаба.
+# Зачем: у игрока появляется понятная главная цель — «сначала улучши Штаб», а не 8 равных кнопок.
+# mini() берёт меньшее из двух: Штаб ур. 2 → остальные до 2; Штаб ур. 3 → до MAX_BUILDING_LEVEL.
+func level_cap(id: String) -> int:
+	return MAX_BUILDING_LEVEL if id == HQ else mini(MAX_BUILDING_LEVEL, building_level(HQ))
+
+
+# Мешает ли улучшению именно Штаб (а не то, что здание уже на максимуме)? По этому ответу окно пишет подсказку.
+func needs_hq(id: String) -> bool:
+	return building_level(id) < MAX_BUILDING_LEVEL and building_level(id) >= level_cap(id)
+
+
+# ИЗМЕНЕНО 25.12, 23:30: ПЕРЕВОД СТАРОГО СОХРАНЕНИЯ НА 8 ЗДАНИЙ. Зовётся при каждом запуске; если менять нечего — ничего не делает.
+#   1) Убранное здание было построено → возвращаем всё, что на него потрачено (сумма цен всех его уровней),
+#      плюс то, что лежало на его складе, и вычёркиваем его.
+#   2) Штаб всегда не ниже 1-го уровня: он стоит на базе с самого начала, иначе потолок был бы 0
+#      и построить нельзя было бы ничего.
+#   3) У старого игрока здания могли быть выше Штаба → поднимаем Штаб до них: отнимать построенное нечестно.
+func _update_base() -> void:
+	var changed := false
+	for id in MERGED:
+		if buildings.has(id):
+			for lvl in int(buildings[id]):                 # уровни 0, 1, 2 — цена каждого шага ×1.7
+				for res in MERGED[id].cost:
+					refund[res] = refund.get(res, 0) + roundi(MERGED[id].cost[res] * pow(COST_GROWTH, lvl))
+			buildings.erase(id)
+			changed = true
+		if storage.has(id):
+			for res in storage[id]:
+				refund[res] = refund.get(res, 0) + int(storage[id][res])
+			storage.erase(id)
+			changed = true
+	for res in refund:
+		resources[res] = resources.get(res, 0) + refund[res]
+	# ИЗМЕНЕНО 26.12.2026, 13:40 (Никита: «штаб строим сами»): новая игра начинается БЕЗ Штаба (top = 0), его строят первым.
+	#   Если что-то уже построено — Штаб не ниже этого, как раньше.
+	var top := 0
+	for id in buildings:
+		top = maxi(top, building_level(id))
+	if building_level(HQ) < top:
+		buildings[HQ] = top
+		changed = true
+	if changed:
+		_save()
+
+
+# ===============================================================
+# ИЗМЕНЕНО 26.12, 00:30: ГЕРОИ — прокачка и отряд
+#   Правило то же, что у зданий и Штаба: уровень Казармы — потолок для героев.
+#   Казарма 1 / 2 / 3 → герои до 4 / 7 / 10 уровня и 1 / 2 / 3 места на стене.
+# ===============================================================
+func hero_level(id: String) -> int:
+	return heroes.get(id, 0)              # 0 — героя ещё нет
+
+
+func hero_cap() -> int:
+	return [0, 4, 7, Survivors.MAX_LEVEL][building_level("armory")]
+
+
+func squad_size() -> int:
+	return building_level("armory")
+
+
+# Кто реально выйдет на стену: первые squad_size() из отряда
+func active_squad() -> Array:
+	return squad.slice(0, squad_size())
+
+
+# Первый герой бесплатно: без него вкладка была бы пустой, а игрок не понял бы, зачем копить жетоны
+func _first_hero() -> void:
+	if building_level("armory") > 0 and not heroes.has("sarge"):
+		heroes["sarge"] = 1
+		if squad.is_empty():
+			squad.append("sarge")
+
+
+# Сколько жетонов нужно на следующий шаг: позвать героя (зависит от редкости) или поднять уровень (7, 10, 13…)
+func hero_tokens_need(id: String) -> int:
+	var lvl := hero_level(id)
+	return Survivors.RARITY[Survivors.DATA[id].rarity].unlock if lvl == 0 else 4 + 3 * lvl
+
+
+# Цена в крышках: позвать — бесплатно (жетонов достаточно), уровень — 40, 80, 120…
+func hero_price(id: String) -> int:
+	return 40 * hero_level(id)
+
+
+# Почему нельзя улучшить: "" — можно; иначе ключ перевода для подписи в окне героя
+func hero_block(id: String) -> String:
+	if not Survivors.DATA[id].get("ready", false):
+		return "HERO_SOON"                 # ИЗМЕНЕНО 26.12, 02:40: в вылазки пока ходит только Сарж — остальных не продаём, чтобы жетоны не пропали
+	if hero_level(id) >= Survivors.MAX_LEVEL:
+		return "Max level"
+	if hero_level(id) >= hero_cap():
+		return "NEED_BARRACKS"
+	if tokens.get(id, 0) < hero_tokens_need(id):
+		return "NEED_TOKENS"
+	if resources.gold < hero_price(id):
+		return "NEED_CAPS"
+	return ""
+
+
+# Позвать героя или поднять его уровень. Новый герой сам встаёт на свободное место.
+func upgrade_hero(id: String) -> bool:
+	if hero_block(id) != "":
+		return false
+	var need := hero_tokens_need(id)          # сначала запомнить цену: после смены уровня она станет другой
+	var price := hero_price(id)
+	tokens[id] -= need
+	resources.gold -= price
+	heroes[id] = hero_level(id) + 1
+	if heroes[id] == 1 and squad.size() < squad_size():
+		squad.append(id)
+	_save()
+	return true
+
+
+# Поставить на стену / снять. Мест нет — новый занимает последнее место (иначе пришлось бы сначала снимать).
+func toggle_squad(id: String) -> void:
+	if squad.has(id):
+		squad.erase(id)
+	elif hero_level(id) > 0 and squad_size() > 0:
+		while squad.size() >= squad_size():
+			squad.pop_back()
+		squad.append(id)
+	_save()
+
+
+func add_tokens(id: String, n: int) -> void:
+	tokens[id] = tokens.get(id, 0) + n
+
+
+# Взять усилитель из запаса (бой зовёт, когда игрок нажал на его кнопку). false — таких нет.
+func use_booster(id: String) -> bool:
+	if boosters.get(id, 0) <= 0:
+		return false
+	boosters[id] -= 1
+	_save()
+	return true
+
+
 # Цена СЛЕДУЮЩЕГО уровня: цена 1-го уровня × 1.7^(текущий уровень)
 func upgrade_cost(id: String) -> Dictionary:
 	var level := building_level(id)
@@ -180,15 +381,19 @@ func can_afford(cost: Dictionary) -> bool:
 
 # Построить / улучшить. Возвращает true, если получилось.
 func upgrade_building(id: String) -> bool:
-	if building_level(id) >= MAX_BUILDING_LEVEL:
+	if building_level(id) >= level_cap(id):   # ИЗМЕНЕНО 25.12, 23:30: не выше Штаба (и не выше максимума)
 		return false
 	var cost := upgrade_cost(id)
-	if not can_afford(cost):
+	var need := part_cost(id)          # ИЗМЕНЕНО 26.12.2026, 13:40: со 2-го уровня — ещё и детали из вылазок
+	if not can_afford(cost) or not has_parts(need):
 		return false
 	for res in cost:
 		resources[res] -= cost[res]
+	for part in need:
+		parts[part] = int(parts[part]) - need[part]
 	tick()   # ИЗМЕНЕНО: досчитать по СТАРОМУ уровню до этой секунды, дальше пойдёт новая ставка
 	buildings[id] = building_level(id) + 1
+	_first_hero()    # ИЗМЕНЕНО 26.12, 00:30: построили Казарму → пришёл Сарж
 	_save()
 	return true
 
@@ -301,7 +506,9 @@ func get_castle_seed() -> int:
 const BASE_LOAD := 20.0                              # механика стен и улиц
 # ИЗМЕНЕНО 08:40: то же самое теперь — ЭЛЕКТРИЧЕСТВО (имена steam_* оставлены, чтобы не ломать код):
 # выработка — электростанция (power), потребление — здания, мощность % = выработка / потребление.
-const STEAM_LOAD := {"sawmill": 6, "foundry": 10, "market": 4, "ammo": 10, "workshop": 8, "lab": 12, "quarry": 6}
+# ИЗМЕНЕНО 25.12, 23:30: расход убранных зданий перешёл к новым хозяевам (склад 6+6, мастерская 8+10); топливный склад
+#   теперь внутри самих генераторов, его 10 единиц тратит радиовышка (рация и прожектор). Сумма прежняя — 56.
+const STEAM_LOAD := {"sawmill": 12, "market": 4, "workshop": 18, "lab": 12, "radio": 10}
 
 
 func steam_supply() -> float:
@@ -334,7 +541,7 @@ func steam_battle_bonus() -> float:
 
 # --- Бонусы замка в бою (их читает game.gd в начале забега) ---
 func tower_damage_bonus() -> float:
-	return 0.08 * building_level("ammo")       # ИЗМЕНЕНО 23.12, 23:40: 5% → 8% (уровней 3)
+	return 0.08 * building_level("workshop")   # ИЗМЕНЕНО 25.12, 23:30: был Патронный цех, теперь Мастерская  # ИЗМЕНЕНО 23.12, 23:40: 5% → 8% (уровней 3)
 
 
 func wall_hp_bonus() -> float:
@@ -350,21 +557,21 @@ func radio_rerolls() -> int:                   # Радиовышка: +1 пер
 	return building_level("radio")
 
 
-func hospital_heal() -> float:                 # Медпункт: доля HP стены, которая чинится после волны
-	return 0.05 * building_level("hospital")
+func hospital_heal() -> float:                 # Казарма (ИЗМЕНЕНО 25.12, 23:30: был Медпункт): доля HP стены, которая чинится после волны
+	return 0.05 * building_level("armory")
 
 
-func armory_towers() -> int:                   # Склад вооружения: сколько турелей построено в начале боя
+func armory_towers() -> int:                   # Казарма: сколько турелей построено в начале боя
 	var lvl := building_level("armory")
 	return 0 if lvl == 0 else (2 if lvl >= 3 else 1)
 
 
-func searchlight_range() -> float:             # Прожекторная мачта: +5% дальности за уровень
-	return 0.05 * building_level("searchlight")
+func searchlight_range() -> float:             # Радиовышка (ИЗМЕНЕНО 25.12, 23:30: была Прожекторная мачта): +5% дальности за уровень
+	return 0.05 * building_level("radio")
 
 
-func helipad_strike() -> float:                # Вертолётная площадка: доля HP зомби, которую снимает авиаудар
-	return 0.0 if building_level("helipad") == 0 else 0.25 + 0.15 * building_level("helipad")
+func helipad_strike() -> float:                # Радиовышка (ИЗМЕНЕНО 25.12, 23:30: была Вертолётная площадка): доля HP зомби, которую снимает авиаудар
+	return 0.0 if building_level("radio") == 0 else 0.25 + 0.15 * building_level("radio")
 
 
 # ТЕСТ: для тестер-панели
@@ -398,9 +605,13 @@ func _save() -> void:
 	cfg.set_value("profile", "last_tick", last_tick)   #   сохраняются вместе
 	cfg.set_value("profile", "castle_seed", castle_seed)
 	cfg.set_value("profile", "nickname", nickname)
+	cfg.set_value("profile", "raid_hero", raid_hero)
+	cfg.set_value("profile", "raid_rank", raid_rank)
 	cfg.set_value("profile", "threat", threat)          # ИЗМЕНЕНО 24.12, 05:00
 	cfg.set_value("profile", "last_recon", last_recon)
 	cfg.set_value("profile", "seen_enemies", seen_enemies)   # ИЗМЕНЕНО 25.12, 02:35
+	for key in ["heroes", "tokens", "squad", "boosters", "shop_day", "shop_bought", "parts"]:   # ИЗМЕНЕНО 26.12, 00:30: герои и магазин
+		cfg.set_value("profile", key, get(key))
 	cfg.save(SAVE_PATH)
 
 
@@ -410,6 +621,8 @@ func _load() -> void:
 		return
 	global_level = cfg.get_value("profile", "global_level", 1)
 	global_xp = cfg.get_value("profile", "global_xp", 0)
+	raid_hero = cfg.get_value("profile", "raid_hero", "sarge")
+	raid_rank = cfg.get_value("profile", "raid_rank", 0)
 	resources.merge(cfg.get_value("profile", "resources", {}), true)
 	for res in RESOURCES:                  # ИЗМЕНЕНО 08:25: у старых сохранений нет «камня» — добавляем 0
 		if not resources.has(res):
@@ -432,6 +645,9 @@ func _load() -> void:
 	threat = cfg.get_value("profile", "threat", 30.0)   # ИЗМЕНЕНО 24.12, 05:00
 	last_recon = cfg.get_value("profile", "last_recon", 0.0)
 	seen_enemies = cfg.get_value("profile", "seen_enemies", [])   # ИЗМЕНЕНО 25.12, 02:35
+	# ИЗМЕНЕНО 26.12, 00:30: get/set по имени — одна строка на все новые поля; в старом сохранении их нет → остаётся начальное значение
+	for key in ["heroes", "tokens", "squad", "boosters", "shop_day", "shop_bought", "parts"]:
+		set(key, cfg.get_value("profile", key, get(key)))
 
 
 # ИЗМЕНЕНО 25.12, 02:35: отметить вид монстра как «увиденный» — тогда в бестиарии открывается его страница
@@ -446,12 +662,19 @@ func reset() -> void:
 	global_level = 1
 	global_xp = 0
 	resources = {"gold": 0, "wood": 0, "stone": 0, "metal": 0, "steam": 0}
-	buildings = {}
+	buildings = {HQ: 1}                     # ИЗМЕНЕНО 25.12, 23:30: Штаб стоит с самого начала
 	castle_unlocked = CASTLE_LEVEL <= 1     # ИЗМЕНЕНО 24.12, 01:25: при CASTLE_LEVEL 1 база открыта с начала
 	castle_reveal_pending = castle_unlocked
 	stats = {"runs": 0, "maps_cleared": 0, "best_wave": 0, "total_waves": 0}
 	storage = {}
 	seen_enemies = []
+	heroes = {}
+	tokens = {}
+	squad = []
+	boosters = {"xp": 0, "reroll": 0, "second": 0}
+	shop_day = ""
+	shop_bought = []
+	parts = {}
 	last_tick = Time.get_unix_time_from_system()
 	_save()
 
@@ -505,11 +728,10 @@ func threat_name() -> String:
 # Сколько угрозы прибавляется за час сейчас (для подсказки игроку и для tick)
 func threat_rate() -> float:
 	var rate := 5.0
-	# шум: генераторы, бетонный завод, склад металлолома (каждый уровень)
-	rate += 0.6 * building_level("power") + 0.4 * building_level("quarry") + 0.4 * building_level("sawmill")
-	# свет ночью: прожекторная мачта приманивает (ночь — по тем же часам, что и на базе: сутки 6 минут)
-	if _is_night():
-		rate += 0.8 * building_level("searchlight")
+	# шум: генераторы и склад с бетономешалкой (каждый уровень)
+	rate += 0.6 * building_level("power") + 0.8 * building_level("sawmill")   # ИЗМЕНЕНО 25.12, 23:30: 0.4 + 0.4
+	# ИЗМЕНЕНО 25.12, 23:30: «прожектор ночью приманивает» убрано — он теперь часть Радиовышки, а она угрозу СНИЖАЕТ:
+	#   одно здание не должно и помогать, и мешать.
 	# полные склады пахнут едой и топливом
 	for id in buildings:
 		if is_storage_full(id):
@@ -519,16 +741,11 @@ func threat_rate() -> float:
 	return maxf(rate, 1.0)
 
 
-func _is_night() -> bool:
-	var phase := fmod(Time.get_unix_time_from_system() / 360.0, 1.0)
-	return sin(TAU * phase) < -0.15
-
-
 func _threat_tick(hours: float, now: float) -> void:
 	if not castle_unlocked:
 		return
 	threat = clampf(threat + threat_rate() * hours, 0.0, 100.0)
-	var heli := building_level("helipad")
+	var heli := building_level("radio")   # ИЗМЕНЕНО 25.12, 23:30: вертолёт теперь при Радиовышке
 	if heli > 0 and now - last_recon >= 24.0 * 3600.0:
 		threat = maxf(threat - 8.0 * heli, 0.0)
 		last_recon = now

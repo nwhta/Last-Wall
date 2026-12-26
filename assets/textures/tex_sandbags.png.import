@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://x0e08jfbukdc"
-path="res://.godot/imported/tex_sandbags.png-0ed5d27c238a49a9ed4caf7b4ac7cb78.ctex"
+path.s3tc="res://.godot/imported/tex_sandbags.png-0ed5d27c238a49a9ed4caf7b4ac7cb78.s3tc.ctex"
+path.etc2="res://.godot/imported/tex_sandbags.png-0ed5d27c238a49a9ed4caf7b4ac7cb78.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/tex_sandbags.png"
-dest_files=["res://.godot/imported/tex_sandbags.png-0ed5d27c238a49a9ed4caf7b4ac7cb78.ctex"]
+dest_files=["res://.godot/imported/tex_sandbags.png-0ed5d27c238a49a9ed4caf7b4ac7cb78.s3tc.ctex", "res://.godot/imported/tex_sandbags.png-0ed5d27c238a49a9ed4caf7b4ac7cb78.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

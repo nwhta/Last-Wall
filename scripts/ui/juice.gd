@@ -7,6 +7,8 @@
 # Когда ChatGPT пришлёт картинки (задание 5, часть C), круги шариков заменим на arc_xp_orb.png.
 extends RefCounted
 
+const Effects = preload("res://scripts/td/effects.gd")
+
 
 # --- ПРУЖИНЯЩИЕ КНОПКИ -------------------------------------------------------------------
 # SceneTree присылает сигнал node_added про КАЖДЫЙ новый узел. Ловим кнопки и вешаем на них
@@ -28,6 +30,7 @@ static func _on_node_added(n: Node) -> void:
 # Масштаб считается от pivot_offset. Ставим его в центр кнопки, иначе кнопка
 # «сжимается» к левому верхнему углу.
 static func _squish(b: Control, k: float, t: float) -> void:
+	Effects.play_sound("ui_click")             # ИЗМЕНЕНО 25.12, 19:30: у каждой кнопки игры — мягкий «тук»
 	if not is_instance_valid(b) or not b.is_inside_tree():
 		return
 	b.pivot_offset = b.size * 0.5
@@ -79,21 +82,22 @@ static func _bezier(a: Vector2, b: Vector2, c: Vector2, t: float) -> Vector2:
 	return a.lerp(b, t).lerp(b.lerp(c, t), t)
 
 
-# Сам шарик: светящийся круг (три круга разной прозрачности = мягкое свечение).
-class _Orb extends Node2D:
+# Сам шарик. ИЗМЕНЕНО 25.12, 19:30: картинка ChatGPT вместо кругов. Большой (с золотым кольцом) — за крепких зомби.
+class _Orb extends Sprite2D:
 	var size_px := 11.0
 	func _ready() -> void:
 		z_index = 50
-	func _draw() -> void:
-		draw_circle(Vector2.ZERO, size_px * 1.9, Color(0.4, 1.0, 0.75, 0.18))
-		draw_circle(Vector2.ZERO, size_px, Color(0.45, 1.0, 0.8, 0.9))
-		draw_circle(Vector2.ZERO, size_px * 0.45, Color(1, 1, 1, 0.95))
+		var big := size_px > 14.0
+		texture = load("res://assets/ui/arcade/arc_xp_orb%s.png" % ("_big" if big else ""))
+		scale = Vector2.ONE * size_px * 3.2 / texture.get_width()   # size_px — «радиус», картинка со свечением шире
 
 
 # --- ВЫПРЫГИВАЮЩАЯ НАДПИСЬ ----------------------------------------------------------------
 # Надпись появляется в 1.8 раза больше, «падает» до нормального размера с отскоком,
+# ИЗМЕНЕНО 25.12, 19:30: plate — картинка-плашка под словами (например, «arc_wave_banner»), plate_size — её размер.
+#   Плашка — ребёнок надписи, рисуется позади неё, поэтому прыгает и тает вместе с текстом.
 # держится hold секунд и тает. Возвращает Label, чтобы можно было обновлять текст (серия).
-static func pop_label(layer: Node, text: String, font_size: int, color: Color, y_frac: float, hold := 0.8) -> Label:
+static func pop_label(layer: Node, text: String, font_size: int, color: Color, y_frac: float, hold := 0.8, plate := "", plate_size := Vector2.ZERO) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", font_size)
@@ -107,6 +111,16 @@ static func pop_label(layer: Node, text: String, font_size: int, color: Color, y
 	l.size = Vector2(vp.x, font_size * 1.5)
 	l.position = Vector2(0, vp.y * y_frac - l.size.y * 0.5)
 	l.pivot_offset = l.size * 0.5
+	if plate != "":
+		var pic := TextureRect.new()
+		pic.texture = load("res://assets/ui/arcade/%s.png" % plate)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.show_behind_parent = true
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.add_child(pic)
+		pic.size = plate_size
+		pic.position = (l.size - plate_size) * 0.5
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	punch(l)
 	var tw := l.create_tween()
 	tw.tween_interval(0.25 + hold)

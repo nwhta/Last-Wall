@@ -1,0 +1,31 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_harxw"]
+code = "
+shader_type spatial;
+render_mode cull_disabled, depth_prepass_alpha, shadows_disabled;
+uniform sampler2D atlas : source_color, filter_linear_mipmap;
+uniform float wind = 0.08;
+varying vec2 cell;
+varying float shade;
+void vertex() {
+	// INSTANCE_CUSTOM: r — столбец атласа (0..2), g — строка (0..2), b — оттенок (0.75..1.1), a — фаза ветра
+	cell = INSTANCE_CUSTOM.rg;
+	shade = INSTANCE_CUSTOM.b;
+	float top = 1.0 - UV.y;                                   // 0 у земли, 1 наверху
+	VERTEX.x += sin(TIME * 1.6 + INSTANCE_CUSTOM.a * 6.28) * wind * top * top;
+}
+void fragment() {
+	vec2 uv = (UV + cell) / 3.0;                              // клетка 3×3 атласа
+	vec4 c = texture(atlas, uv);
+	if (c.a < 0.45) { discard; }                              // «alpha scissor» — дырки в картинке
+	ALBEDO = c.rgb * shade;
+	ROUGHNESS = 1.0;
+	BACKLIGHT = vec3(0.25);                                   // чуть светится на просвет
+}
+"
+
+[resource]
+render_priority = 0
+shader = SubResource("Shader_harxw")
+shader_parameter/wind = 0.08

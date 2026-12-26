@@ -75,6 +75,8 @@ func _build_ring() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = Color(1.0, 0.85, 0.4)
+	mat.no_depth_test = true          # ИЗМЕНЕНО 26.12.2026, 13:25 (Никита: «на дороге круга не видно»): дорога поднята на 9 см и закрывала круг.
+	mat.render_priority = 2           #   no_depth_test — рисовать поверх земли и дороги, не сравнивая высоту
 	_ring.material_override = mat
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var disc := MeshInstance3D.new()
@@ -88,6 +90,8 @@ func _build_ring() -> void:
 	disc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	disc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	disc_mat.albedo_color = Color(1.0, 0.8, 0.3, 0.12)
+	disc_mat.no_depth_test = true
+	disc_mat.render_priority = 1
 	disc.material_override = disc_mat
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ring.add_child(disc)

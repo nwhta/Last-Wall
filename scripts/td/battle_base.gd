@@ -11,12 +11,11 @@ const MeshMerge = preload("res://scripts/castle/mesh_merge.gd")
 const MT = preload("res://scripts/castle/model_tex.gd")
 const Maps = preload("res://scripts/td/maps.gd")
 const BlobShadow = preload("res://scripts/td/blob_shadow.gd")
-const BUILDING_MODELS := {"sawmill": "scrapyard", "foundry": "fueldepot", "market": "tradepost", "ammo": "ammo",
-	"workshop": "engineering", "lab": "lab", "quarry": "concrete", "power": "generators",
-	"radio": "radio", "hospital": "hospital", "armory": "armory", "searchlight": "searchmast", "helipad": "helipad"}
-# ряды у стен: слева и справа по 6 (как на базе), от стены боя к задней стене
-const LEFT := ["quarry", "workshop", "helipad", "ammo", "foundry", "radio"]
-const RIGHT := ["searchlight", "power", "lab", "market", "sawmill", "armory"]
+const BUILDING_MODELS := {"sawmill": "scrapyard", "market": "tradepost", "workshop": "engineering", "lab": "lab",
+	"power": "generators", "radio": "radio", "armory": "armory", "pad": "helipad"}
+# ИЗМЕНЕНО 25.12, 23:30: ряды у стен — по 4 места, как на базе (от стены боя к задней стене). "pad" — площадка при Радиовышке
+const LEFT := ["workshop", "armory", "pad", "radio"]
+const RIGHT := ["power", "sawmill", "market", "lab"]
 
 var z0 := 8.5          # задняя грань стены боя (отсюда начинается двор)
 var half := 16.0       # полуширина базы
@@ -50,9 +49,9 @@ func build() -> void:
 	_slab(Vector3(0.12, 9.0, 0.12), plaza.position + Vector3(0, 4.5, 0), Maps._mat(Color(0.7, 0.7, 0.7)))
 	_slab(Vector3(1.6, 1.0, 0.04), plaza.position + Vector3(0.85, 8.4, 0), Maps._mat(Color(0.85, 0.7, 0.15)))
 	# здания рядами (как на базе), лицом во двор
-	var step := (depth - 6.0) / 5.0
-	for k in 6:
-		var z := z0 + 4.0 + k * step
+	var step := (depth - 8.0) / 3.0           # ИЗМЕНЕНО 25.12, 23:30: 4 здания в ряду вместо 6
+	for k in LEFT.size():
+		var z := z0 + 5.0 + k * step
 		_building(LEFT[k], Vector3(-(half - 3.6), 0, z), Vector3(1, 0, 0))
 		_building(RIGHT[k], Vector3(half - 3.6, 0, z), Vector3(-1, 0, 0))
 	# штаб у задней стены
@@ -63,14 +62,13 @@ func build() -> void:
 	hq.rotation.y = PI                       # лицом к плацу (−Z)
 	MT.apply(hq)
 	add_child(hq)
-	# вышки по задним углам, госпиталь у задней стены
+	# вышки по задним углам
 	for sx in [-1.0, 1.0]:
 		var tw: Node3D = load("res://assets/models/outpost/op_watchtower.glb").instantiate()
 		tw.position = Vector3(sx * (half + 0.8), 3.4, z1 + 0.8)
 		tw.scale = Vector3.ONE * 0.8
 		MT.apply(tw)
 		add_child(tw)
-	_building("hospital", Vector3(-7.5, 0, z1 - 4.0), Vector3(0, 0, -1))
 	# танк у плаца, ящики
 	var tank: Node3D = load("res://assets/models/outpost/op_tank.glb").instantiate()
 	tank.scale = Vector3.ONE * 0.75
@@ -92,7 +90,7 @@ func _building(id: String, pos: Vector3, face: Vector3) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	add_child(root)
-	var lvl := Profile.building_level(id)
+	var lvl := Profile.building_level("radio" if id == "pad" else id)   # ИЗМЕНЕНО 25.12, 23:30: площадка — уровня вышки
 	if lvl <= 0 or not BUILDING_MODELS.has(id):
 		_slab(Vector3(5.0, 0.12, 5.0), Vector3(0, 0.06, 0), Maps._tex("tex_op_concrete", 3.0, Color(0.62, 0.62, 0.6)), root)
 		return

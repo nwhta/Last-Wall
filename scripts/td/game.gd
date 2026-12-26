@@ -32,6 +32,9 @@ const HudIcon = preload("res://scripts/ui/hud_icon.gd")
 const UISkin = preload("res://scripts/ui/skin.gd")
 const TexLib = preload("res://scripts/castle/tex_lib.gd")
 const WallBeltScript = preload("res://scripts/td/wall_belt.gd")   # ИЗМЕНЕНО (22.12, 00:20): конвейер боеприпасов      # ИЗМЕНЕНО (23:58): пятна боя (кровь, воронки, трещины)             # ИЗМЕНЕНО (21.12, 23:10): картинки интерфейса            # ИЗМЕНЕНО (23:48): иконки у полосок
+const SquadScript = preload("res://scripts/td/squad.gd")         # ИЗМЕНЕНО 26.12, 00:50: герои на стене
+const RoundButton = preload("res://scripts/ui/round_button.gd")
+var _squad: Node3D = null
 const Maps = preload("res://scripts/td/maps.gd")                  # ИЗМЕНЕНО (20:04): карты
 
 # ИЗМЕНЕНО (20:04): РЕЖИМ = 10 ВОЛН на одной карте. Отбил 10-ю → карта пройдена → следующая.
@@ -179,6 +182,7 @@ var message_label: Label
 var restart_button: Button
 var menu_button: Button      # ИЗМЕНЕНО: «В главное меню»
 var fps_label: Label
+var level_tag: Label       # крупный номер уровня — на значке у верхней панели
 var level_badge: Label     # ИЗМЕНЕНО: значок уровня у полоски XP
 var _bottom_panel: Control  # ИЗМЕНЕНО 03:30: нижняя панель XP/HP — по ней ставим стену
 var _cam_v_base := 0.0      # ИЗМЕНЕНО 03:30: базовый сдвиг камеры (стена прямо над панелью)
@@ -198,9 +202,10 @@ func _ready() -> void:
 	sfx.process_mode = Node.PROCESS_MODE_ALWAYS  # звук играет и во время паузы (экран карт)
 	add_child(sfx)
 	Effects.sfx = sfx
+	Music.mood("battle")                          # ИЗМЕНЕНО 26.12.2026, 15:08: вступление и музыка боя
 	# ИЗМЕНЕНО 24.12, 21:30: фон боя — тихий ветер над мёртвым пригородом (тот же, что на базе), петлёй.
 	var wind := AudioStreamPlayer.new()
-	wind.stream = load("res://assets/sounds/castle/wind_loop.wav")
+	wind.stream = load("res://assets/sounds/real/t7_wind_loop.ogg")
 	wind.volume_db = -22.0
 	wind.bus = "SFX"
 	add_child(wind)
@@ -248,6 +253,9 @@ func _ready() -> void:
 	add_child(base_behind)
 	base_behind.z0 = GATE_POSITION.z + WALL_HALF_DEPTH + 2.2
 	base_behind.build()
+	# ИЗМЕНЕНО 26.12, 02:40 (решение Никиты): героев на стене больше нет, в обычном бою — только турели. _squad остаётся null.
+	#   Файл squad.gd с суперударами шести героев не удалён: он пригодится, когда остальные пойдут в вылазки.
+	_build_boosters()
 	_apply_base_buildings()   # ИЗМЕНЕНО 23.12, 23:55: бонусы новых зданий аванпоста (радио, склад вооружения)
 	_refresh_xp_bar()
 	# ИЗМЕНЕНО: название карты + сколько волн надо выстоять
@@ -262,9 +270,11 @@ func _ready() -> void:
 	if wave_label:
 		wave_label.text = tr("WAVE %d / %d") % [maxi(wave, 1), MAP_WAVES]
 	if _horde:
+		if Curtain.busy:                 # ИЗМЕНЕНО 25.12, 18:00: горн и надпись — когда игрок уже видит бой
+			await Curtain.opened
 		_show_message(tr("HORDE!"), 3.0)
 		Effects.play_sound("war_horn")
-		get_tree().create_timer(0.9).timeout.connect(func(): Effects.play_sound("war_horn"))
+		# ИЗМЕНЕНО 26.12.2026, 12:35: второй гудок убран — настоящая сирена сама длится 4 с
 
 
 # ===============================================================
@@ -276,6 +286,7 @@ func _build_gate() -> void:
 	add_child(gate)
 	gate.hp_changed.connect(_on_gate_hp_changed)
 	gate.destroyed.connect(_on_gate_destroyed)
+	gate.bumped.connect(_on_gate_bumped)          # ИЗМЕНЕНО 26.12.2026, 13:25: пыль и дрожь камеры вместо тряски стены
 	# ИЗМЕНЕНО (20:44): Мастерская стен в замке — стена крепче (+100 HP за уровень)
 	gate.regen_speed = 1.0 + Profile.steam_battle_bonus()   # ИЗМЕНЕНО (23:25): пар ускоряет ремонт стены
 	var bonus: float = Profile.wall_hp_bonus()
@@ -523,6 +534,8 @@ func _spawn_tower(i: int, kind: int, delay: float = 0.0, rise: bool = false) -> 
 	for card_id in type_upgrades.get(kind, []):
 		hero.apply_card(card_id, false)
 	hero.global_rate_mult = global_rate_mult * (2.0 if overdrive_timer > 0.0 else 1.0)
+	if _squad:
+		hero.global_rate_mult *= _squad.tower_bonus(HERO_X[i])   # ИЗМЕНЕНО 26.12, 00:50: построена рядом с Саржем
 	hero.armor_mult = armor_mult
 
 	# ИЗМЕНЕНО (22:26): котлы теперь стоят на всех 5 местах с начала боя (см. _spawn_heroes),
@@ -618,6 +631,13 @@ func _physics_process(delta: float) -> void:
 
 	# ИЗМЕНЕНО: таймеры бонусов
 	_tick_bonuses(delta)
+	# ИЗМЕНЕНО 26.12.2026, 12:35: зомби подают голос — чем их больше, тем чаще (раз в 1.2–5 с)
+	_groan_t -= delta
+	if _groan_t <= 0.0:
+		var crowd := get_tree().get_nodes_in_group("enemies").size()
+		_groan_t = randf_range(3.0, 5.0) - minf(crowd * 0.12, 2.2)
+		if crowd > 0:
+			Effects.play_sound("groan" if randf() < 0.85 else "run_scream")
 	_stakes_tick(delta)   # ИЗМЕНЕНО 24.12, 03:25: колья ранят тех, кто прижался к стене
 
 	# ИЗМЕНЕНО: «Перегрузка котлов» — стена теряет 1 HP в секунду (без тряски)
@@ -637,7 +657,7 @@ func _physics_process(delta: float) -> void:
 	if to_spawn > 0:
 		spawn_timer -= delta
 		if spawn_timer <= 0.0:
-			spawn_timer = 0.7
+			spawn_timer = 1.0 if wave <= 3 else 0.7   # ИЗМЕНЕНО 25.12, 20:30: первые волны — почти одни бегуны, выпускаем их реже
 			_spawn_enemy()
 			to_spawn -= 1
 	# Все выпущены и все погибли → волна отбита
@@ -750,6 +770,7 @@ func _spawn_enemy(kind: String = "") -> void:
 	var enemy = EnemyScript.new()
 	enemy.kind = kind
 	enemy.max_hp = ENEMY_BASE_HP * pow(ENEMY_HP_GROWTH, wave - 1) * stats.hp  # +30% HP за волну × вид
+	enemy.max_hp *= 1.2                     # ИЗМЕНЕНО 26.12.2026, 13:25 (Никита): все зомби на 20 % крепче
 	enemy.max_hp *= 1.0 + 0.6 * _threat_k   # ИЗМЕНЕНО 24.12, 01:10: угроза — зомби крепче (до +60 %)
 	enemy.hp = enemy.max_hp
 	# ИЗМЕНЕНО (отзыв Никиты с телефона, 22.12, 02:22): монстры шли слишком быстро — все медленнее на 35%
@@ -782,7 +803,11 @@ func _spawn_enemy(kind: String = "") -> void:
 			if Maps.Blockers.push_out(Vector2(x, z), 0.8) == Vector2.ZERO:
 				enemy.position = Vector3(x, 0, z)
 				break
-	if absf(x) > 11.0 and map_id != "caves":
+	# ИЗМЕНЕНО 26.12.2026, 13:25: кто стреляет издалека (плевун, раздутый), выходит к дороге — на обочинах машины и бочки, он вставал прямо в них
+	if kind in ["catapult", "trebuchet"] and map_id != "caves":
+		enemy.target_x = randf_range(-2.8, 2.8)
+		x = enemy.target_x
+	elif absf(x) > 11.0 and map_id != "caves":
 		enemy.target_x = clampf(x, -11.0, 11.0) * randf_range(0.6, 1.0)
 		x = enemy.target_x
 	var map: Dictionary = Maps.MAPS[map_id]
@@ -819,6 +844,8 @@ func _spawn_enemy(kind: String = "") -> void:
 # ОПЫТ (XP) И УРОВНИ — ИЗМЕНЕНО (новый раздел)
 # ===============================================================
 func _on_enemy_died(enemy) -> void:
+	if _squad:
+		_squad.on_kill()                          # ИЗМЕНЕНО 26.12, 00:50: убийства заряжают суперудары
 	_kills += 1                                   # ИЗМЕНЕНО 24.12, 05:05: для угрозы
 	_add_xp(_kill_xp() * enemy.xp_mult)   # ИЗМЕНЕНО: циклоп ×4, голем ×10
 	_juice_kill(enemy)                    # ИЗМЕНЕНО 25.12, 11:40: шарики опыта + серия
@@ -854,7 +881,7 @@ func _kill_xp() -> float:
 	# ИЗМЕНЕНО (20:44): Исследовательский центр в замке — +10% опыта за уровень
 	# ИЗМЕНЕНО (решение Никиты 23:40): монстры сильнее → опыта больше. Множитель тот же, что у HP:
 	# ×1.3 за волну (волна 5 → ×2.86). Иначе на поздних волнах уровни почти не росли бы.
-	return KILL_XP * xp_mult * Profile.xp_bonus_mult() * pow(KILL_XP_GROWTH, wave - 1) / pow(LEVEL_XP_GROWTH, level - 1)   # ИЗМЕНЕНО 05:25: свой рост
+	return KILL_XP * xp_mult * _boost_xp * Profile.xp_bonus_mult() * pow(KILL_XP_GROWTH, wave - 1) / pow(LEVEL_XP_GROWTH, level - 1)   # ИЗМЕНЕНО 05:25: свой рост
 
 
 # ИЗМЕНЕНО: опыт теперь дробный (float), полоска всегда 0…100
@@ -872,7 +899,7 @@ func _add_xp(amount: float) -> void:
 
 func _on_level_up() -> void:
 	_show_message(tr("Level %d!") % level, 1.5)
-	Effects.play_sound("level_up")  # ИЗМЕНЕНО: перезвон нового уровня
+	Effects.play_sound("new_level")  # ИЗМЕНЕНО 25.12, 19:30: короткие фанфары (Kenney) вместо синтезированного перезвона
 	# Вспышка полоски XP: на миг белая, потом обратно
 	xp_bar.modulate = Color(2, 2, 2)
 	var tween := xp_bar.create_tween()
@@ -1040,7 +1067,7 @@ func _barrage() -> void:
 func _push_castle_mods() -> void:
 	var rate := global_rate_mult * (2.0 if overdrive_timer > 0.0 else 1.0)
 	for tower in _alive_towers():
-		tower.global_rate_mult = rate
+		tower.global_rate_mult = rate * (_squad.tower_bonus(tower.position.x) if _squad else 1.0)   # ИЗМЕНЕНО 26.12, 00:50: + Сарж
 		tower.armor_mult = armor_mult
 
 
@@ -1066,7 +1093,10 @@ func _refresh_xp_bar(leveled: bool = false) -> void:
 	else:
 		_smooth_bar(xp_bar, target, 0.3)
 	# ИЗМЕНЕНО 22.12, 03:30: уровень теперь внутри полоски опыта (значок слева убран → полоска шире)
-	xp_label.text = tr("Lv.%d") % level + "   ·   " + tr("XP  %d / %d") % [floori(xp), xp_to_next]
+	# ИЗМЕНЕНО 26.12.2026, 13:25 (Никита: «уровень внизу писать больше не надо»): внизу только опыт, а уровень — крупно слева над панелью (level_tag)
+	if level_tag:
+		level_tag.text = str(level)
+	xp_label.text = tr("XP  %d / %d") % [floori(xp), xp_to_next]
 	level_badge.text = tr("Lv.%d") % level   # ИЗМЕНЕНО: уровень — в круглом значке слева
 
 
@@ -1078,6 +1108,7 @@ func _on_gate_hp_changed(hp: float, max_hp: float) -> void:
 	gate_label.text = "HP  %d / %d" % [hp, max_hp]
 	# ИЗМЕНЕНО (23:48): цвет полоски по HP: зелёная → жёлтая (< 50%) → красная (< 25%)
 	var ratio := hp / max_hp
+	_update_danger(ratio)               # ИЗМЕНЕНО 25.12, 19:30: красные края экрана, когда стене плохо
 	_update_wall_cracks(ratio)          # ИЗМЕНЕНО (23:58): трещины и копоть на стене по мере урона
 	# ИЗМЕНЕНО (23:10): заливка — картинка: зелёная; при половине HP — та же, перекрашенная в жёлтый;
 	# при четверти — красная картинка bar_fill_hp_low
@@ -1089,6 +1120,33 @@ func _on_gate_hp_changed(hp: float, max_hp: float) -> void:
 		gate_bar.add_theme_stylebox_override("fill", UISkin.bar_fill("bar_fill_hp_low"))
 
 
+# ИЗМЕНЕНО 25.12, 19:30 (задание 5, часть C): ОПАСНОСТЬ. Осталось меньше 30 % стены — края экрана краснеют и
+#   «дышат» (прозрачность туда-сюда, 0.45 с в одну сторону). Починили стену — краснота уходит.
+#   Картинка в центре полностью прозрачная, поле боя не закрывает; нажатия проходят сквозь неё.
+var _danger: TextureRect
+var _danger_tween: Tween
+
+func _update_danger(ratio: float) -> void:
+	var on := ratio < 0.3 and ratio > 0.0
+	if on == (_danger != null):
+		return                               # ничего не поменялось — анимацию не трогаем
+	if on:
+		_danger = TextureRect.new()
+		_danger.texture = UISkin.tex("arcade/arc_danger_edge")
+		_danger.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_danger.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_hud_layer().add_child(_danger)
+		_hud_layer().move_child(_danger, 0)  # под панелями и кнопками
+		_danger.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_danger.modulate.a = 0.25
+		_danger_tween = _danger.create_tween().set_loops()
+		_danger_tween.tween_property(_danger, "modulate:a", 0.9, 0.45).set_trans(Tween.TRANS_SINE)
+		_danger_tween.tween_property(_danger, "modulate:a", 0.25, 0.45).set_trans(Tween.TRANS_SINE)
+	else:
+		_danger.queue_free()                 # вместе с узлом исчезает и его tween
+		_danger = null
+
+
 # ИЗМЕНЕНО (новая функция): ПОБЕДА НА КАРТЕ. Останавливаем всё, показываем «Карта пройдена!»
 # и две кнопки: «Следующая карта» (случайная другая) и «Главное меню».
 func _on_map_complete() -> void:
@@ -1096,7 +1154,7 @@ func _on_map_complete() -> void:
 	wave_active = false
 	for node in get_tree().get_nodes_in_group("heroes"):
 		node.set_physics_process(false)
-	Effects.play_sound("level_up")
+	Effects.play_sound("new_level")
 	Settings.current_map = Maps.random_other(map_id)   # следующий забег — на другой карте
 	_end_run(MAP_WAVES, true)
 
@@ -1107,7 +1165,12 @@ func _on_next_map() -> void:
 
 
 func _on_gate_destroyed() -> void:
+	if _second_chance:                     # ИЗМЕНЕНО 26.12, 00:50: усилитель «Второй шанс» — стена встаёт один раз
+		_second_chance = false
+		_revive_wall()
+		return
 	game_over = true
+	Effects.play_sound("gate_break")                 # ИЗМЕНЕНО 26.12.2026, 12:45
 	# Останавливаем всех: врагов и героев
 	for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("heroes"):
 		node.set_physics_process(false)
@@ -1118,58 +1181,162 @@ func _on_gate_destroyed() -> void:
 # ИЗМЕНЕНО (20:44): КОНЕЦ ЗАБЕГА → ЭКРАН НАГРАД → «Продолжить» → главный экран (хаб / замок)
 # Profile.finish_run() считает опыт и ресурсы и сохраняет их. Здесь только показываем итог.
 # ===============================================================
+# ИЗМЕНЕНО 25.12, 19:30 (задание 5, часть D): экран итогов — как в аркадах, всё появляется по очереди:
+#   тёмный фон → лента «ПОБЕДА/ПОРАЖЕНИЕ» → звёзды загораются по одной → сундук трясётся и открывается →
+#   из него «выпрыгивают» награды. Кнопка «Продолжить» видна сразу: кто спешит, ждать не обязан.
 func _end_run(waves_cleared: int, won: bool) -> void:
+	Music.mood("")                                   # ИЗМЕНЕНО 26.12.2026, 12:45: музыка боя стихает, звучит короткая мелодия итога
+	Effects.play_sound("victory" if won else "defeat")
 	# ИЗМЕНЕНО 24.12, 05:05: в итог боя — сколько убито и цела ли стена (для угрозы)
 	var r: Dictionary = Profile.finish_run(waves_cleared, won, _kills, gate.hp >= gate.max_hp - 0.5)
 	message_label.text = ""
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _brass_panel(24, 4))
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(560, 0)
-	panel.offset_left = -280
-	panel.offset_right = 280
-	panel.offset_top = -330
-	message_label.get_parent().add_child(panel)
+	_update_danger(1.0)
+	# 1) фон на весь экран; mouse_filter STOP — поле боя под ним больше не нажимается
+	var back := TextureRect.new()
+	back.texture = UISkin.tex("arcade/arc_reward_bg")
+	back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	back.mouse_filter = Control.MOUSE_FILTER_STOP
+	_hud_layer().add_child(back)
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	back.modulate.a = 0.0
+	back.create_tween().tween_property(back, "modulate:a", 0.93, 0.4)
+	# 2) колонка по центру экрана
+	var center := CenterContainer.new()
+	_hud_layer().add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
-	panel.add_child(col)
-	var title := tr("Map cleared!") if won else tr("The wall has fallen!")
-	# ИЗМЕНЕНО (23:55): заголовок на нарисованной ленте-баннере (победа — бирюза/латунь, поражение — красная)
-	var banner := TextureRect.new()
-	banner.texture = UISkin.tex("results_banner_win" if won else "results_banner_lose")
-	banner.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	banner.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	banner.custom_minimum_size = Vector2(0, 150)
-	col.add_child(banner)
-	# ИЗМЕНЕНО 24.12, 01:25 (Никита: «"Карта пройдена" закрывает SURVIVED — убрать»):
-	#   на нарисованной ленте уже есть своё слово, поверх него текст больше НЕ пишем.
-	#   Текст — только если картинки ленты нет (запасной вариант).
-	if banner.texture == null:
-		col.add_child(_result_line(title, 36, Color(1.0, 0.9, 0.6) if won else Color(1.0, 0.75, 0.65)))
-	col.add_child(_result_line(tr("Waves held: %d / %d") % [waves_cleared, MAP_WAVES], 28, Color.WHITE))
-	col.add_child(_result_line(tr("Rewards"), 30, Color(1.0, 0.85, 0.5)))
+	col.custom_minimum_size = Vector2(620, 0)
+	col.add_theme_constant_override("separation", 14)
+	center.add_child(col)
+	col.add_child(_result_ribbon(won))
+	var stars := _result_stars()
+	col.add_child(stars)
+	col.add_child(_result_line(tr("Waves held: %d / %d") % [waves_cleared, MAP_WAVES], 30, Color.WHITE))
+	var kills := HBoxContainer.new()                       # череп + сколько убито
+	kills.alignment = BoxContainer.ALIGNMENT_CENTER
+	kills.add_child(UISkin.icon("../arcade/arc_skull_kill", 44))
+	var kl := _result_line("×%d" % _kills, 30, Color(1.0, 0.8, 0.7))
+	kl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	kills.add_child(kl)
+	col.add_child(kills)
+	var chest := TextureRect.new()
+	chest.texture = UISkin.tex("arcade/arc_chest_0")
+	chest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	chest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	chest.custom_minimum_size = Vector2(0, 230)
+	col.add_child(chest)
+	# 3) награды: место под них занято сразу (прозрачность 0), чтобы колонка потом не прыгала
+	var loot := VBoxContainer.new()
+	loot.add_theme_constant_override("separation", 10)
+	loot.modulate.a = 0.0
+	col.add_child(loot)
 	var g: Dictionary = r.gained
-	col.add_child(_result_line(tr("+%d global XP") % g.xp, 26, Color(0.45, 0.8, 1.0)))
-	# ИЗМЕНЕНО 24.12, 01:25 (Никита: «крышки, металлолом, топливо — иконками»):
-	#   вместо слов — ряд «иконка +число» (те же иконки, что в верхней панели ресурсов)
-	col.add_child(_reward_icons(g))
+	loot.add_child(_result_line(tr("+%d global XP") % g.xp, 28, Color(0.45, 0.8, 1.0)))
+	loot.add_child(_reward_icons(g))
 	var p: Dictionary = r.produced
 	if p.gold + p.wood + p.metal + p.steam > 0:
-		col.add_child(_result_line(tr("Castle produced: +%d coins, +%d wood, +%d metal, +%d steam") % [p.gold, p.wood, p.metal, p.steam], 22, Color(0.6, 0.95, 0.6)))
+		loot.add_child(_result_line(tr("Castle produced: +%d coins, +%d wood, +%d metal, +%d steam") % [p.gold, p.wood, p.metal, p.steam], 22, Color(0.6, 0.95, 0.6)))
 	if r.level_up:
-		col.add_child(_result_line(tr("Global level %d!") % Profile.global_level, 32, Color(1.0, 0.85, 0.4)))
+		loot.add_child(_result_line(tr("Global level %d!") % Profile.global_level, 32, Color(1.0, 0.85, 0.4)))
 	if r.just_unlocked:
-		col.add_child(_result_line(tr("The Castle is unlocked!"), 32, Color(1.0, 0.6, 0.25)))
+		loot.add_child(_result_line(tr("The Castle is unlocked!"), 32, Color(1.0, 0.6, 0.25)))
 	var cont := Button.new()
 	cont.text = tr("Continue")
-	cont.custom_minimum_size = Vector2(0, 90)
+	cont.custom_minimum_size = Vector2(380, 92)
+	cont.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cont.add_theme_font_size_override("font_size", 36)
 	cont.pressed.connect(_on_main_menu)
 	UISkin.button(cont, "green")          # ИЗМЕНЕНО (23:10)
 	col.add_child(cont)
-	panel.scale = Vector2(0.6, 0.6)
-	panel.pivot_offset = Vector2(280, 200)
-	panel.create_tween().tween_property(panel, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_play_results(stars, _star_count(won), chest, loot, won)
+
+
+# СКОЛЬКО ЗВЁЗД: по тому, сколько осталось от стены. Проиграл — 0; победил — 1, больше 35 % — 2, больше 70 % — 3.
+func _star_count(won: bool) -> int:
+	if not won:
+		return 0
+	var left: float = gate.hp / gate.max_hp
+	return 3 if left > 0.7 else (2 if left > 0.35 else 1)
+
+
+# ЛЕНТА с заголовком: зелёная — победа, красная порванная — поражение. На картинке слов нет, пишем их сами
+#   (поэтому они переводятся на оба языка).
+func _result_ribbon(won: bool) -> Control:
+	var ribbon := TextureRect.new()
+	ribbon.texture = UISkin.tex("arcade/arc_victory_ribbon" if won else "arcade/arc_defeat_ribbon")
+	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ribbon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ribbon.custom_minimum_size = Vector2(620, 146)
+	var l := _result_line(tr("VICTORY") if won else tr("DEFEAT"), 46, Color(1.0, 0.95, 0.7) if won else Color(1.0, 0.85, 0.8))
+	l.add_theme_constant_override("outline_size", 12)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ribbon.add_child(l)
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	l.offset_bottom = -34                                  # середина самой ленты выше середины картинки (снизу висят концы)
+	return ribbon
+
+
+# РЯД ИЗ 3 ПУСТЫХ ЗВЁЗД; средняя больше. Внутри каждой — невидимая золотая, её зажигает _play_results.
+func _result_stars() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 4)
+	for size_px in [104, 136, 104]:
+		var empty := UISkin.icon("../arcade/arc_star_empty", size_px)
+		var full := UISkin.icon("../arcade/arc_star_full", size_px)
+		full.visible = false
+		empty.add_child(full)
+		full.size = Vector2(size_px, size_px)
+		full.pivot_offset = full.size * 0.5
+		row.add_child(empty)
+	return row
+
+
+# ПОКАЗ ИТОГОВ ПО ШАГАМ. Один Tween выполняет строки по очереди: tween_interval — пауза, tween_callback — действие.
+func _play_results(stars: HBoxContainer, count: int, chest: TextureRect, loot: Control, won: bool) -> void:
+	var tw := chest.create_tween()
+	tw.tween_interval(0.5)
+	for i in count:
+		tw.tween_callback(func():
+			var star: Control = stars.get_child(i).get_child(0)
+			star.visible = true
+			Juice.punch(star, 2.0)
+			Effects.play_sound("star"))
+		tw.tween_interval(0.32)
+	tw.tween_callback(func():
+		chest.pivot_offset = chest.size * Vector2(0.5, 1.0)  # качается вокруг нижнего края, как стоящий ящик
+		Effects.play_sound("chest_shake"))
+	for a in [0.06, -0.06, 0.05, -0.05, 0.0]:
+		tw.tween_property(chest, "rotation", a, 0.07)
+	tw.tween_callback(func(): chest.texture = UISkin.tex("arcade/arc_chest_1"))
+	tw.tween_interval(0.12)
+	tw.tween_callback(func():
+		chest.texture = UISkin.tex("arcade/arc_chest_2")
+		Juice.punch(chest, 1.15)
+		Effects.play_sound("chest_open")
+		if won:
+			_confetti())
+	tw.tween_property(loot, "modulate:a", 1.0, 0.3)
+	tw.parallel().tween_callback(func(): Effects.play_sound("ui_coin"))
+
+
+# КОНФЕТТИ (только победа): 40 бумажек падают сверху, крутясь. Лист 4×4 — каждая бумажка берёт свою клетку 128 px.
+func _confetti() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	for i in 40:
+		var bit := Sprite2D.new()
+		bit.texture = UISkin.tex("arcade/arc_confetti")
+		bit.hframes = 4
+		bit.vframes = 4
+		bit.frame = randi() % 16
+		bit.scale = Vector2.ONE * randf_range(0.35, 0.6)
+		bit.position = Vector2(randf() * vp.x, randf_range(-220.0, -30.0))
+		_hud_layer().add_child(bit)
+		var time := randf_range(1.8, 3.2)
+		var tw := bit.create_tween().set_parallel(true)
+		tw.tween_property(bit, "position", bit.position + Vector2(randf_range(-90, 90), vp.y + 300.0), time)
+		tw.tween_property(bit, "rotation", randf_range(-9.0, 9.0), time)
+		tw.chain().tween_callback(bit.queue_free)
 
 
 # ИЗМЕНЕНО 24.12, 01:25: ряд наград иконками. HBoxContainer ставит детей в строку слева направо;
@@ -1189,6 +1356,14 @@ func _reward_icons(g: Dictionary) -> HBoxContainer:
 		l.autowrap_mode = TextServer.AUTOWRAP_OFF
 		cell.add_child(l)
 		row.add_child(cell)
+	if g.get("tokens", 0) > 0:                 # ИЗМЕНЕНО 26.12, 00:50: жетоны героя за бой
+		var tc := HBoxContainer.new()
+		tc.add_theme_constant_override("separation", 4)
+		tc.add_child(UISkin.icon("../heroes/token_" + g.token_id, 56))
+		var tl := _result_line("+%d" % g.tokens, 28, Color(1.0, 0.85, 0.4))
+		tl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		tc.add_child(tl)
+		row.add_child(tc)
 	return row
 
 
@@ -1205,14 +1380,13 @@ func _on_main_menu() -> void:
 	if not game_over:
 		Profile.threat_fled()    # ИЗМЕНЕНО 24.12, 05:05: ушёл из боя — угроза +15 %
 	Engine.time_scale = 1.0   # в замке скорость обычная
-	get_tree().paused = false
-	get_tree().change_scene_to_file("res://scenes/hub.tscn")   # ИЗМЕНЕНО (20:44): хаб вместо старого меню
+	# ИЗМЕНЕНО 25.12, 18:00: через занавес (curtain.gd): он сам снимет паузу, когда хаб и база будут готовы
+	Curtain.go("res://scenes/hub.tscn")   # ИЗМЕНЕНО (20:44): хаб вместо старого меню
 
 
 func _on_restart() -> void:
 	Engine.time_scale = 1.0   # ИЗМЕНЕНО: сброс ускорения из тестер-панели
-	get_tree().paused = false  # на всякий случай: сцена не должна начинаться на паузе
-	get_tree().reload_current_scene()
+	Curtain.go("res://scenes/main.tscn")   # ИЗМЕНЕНО 25.12, 18:00: через занавес (он же снимает паузу)
 
 
 # ===============================================================
@@ -1226,13 +1400,24 @@ func _build_ui() -> void:
 	# --- ИЗМЕНЕНО (решение Никиты 21.12, 23:06): ВЕРХ — та же нарисованная панель, что в хабе ---
 	# slot1 — имя и уровень (+ полоска глобального опыта), slot2 — номер волны, slot3 — карта.
 	# Шестерёнка на панели открывает опции; под ней — кнопка скорости ▶ / ▶▶.
-	var options := GameMenu.build_options(ui, true, _on_main_menu)
+	# ИЗМЕНЕНО 26.12.2026, 13:25 (Никита: «красную кнопку меню при повышении уровня перекрывает другое окно»): карты навыков лежат на слое 10,
+	#   а кнопка была на слое 1 — под ними. Теперь верхняя панель и настройки на своём слое 20, выше карт, и работают на паузе.
+	var menu_layer := CanvasLayer.new()
+	menu_layer.layer = 20
+	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(menu_layer)
+	var options := GameMenu.build_options(menu_layer, true, _on_main_menu)
+	# открыл настройки — бой на паузе; закрыл — продолжается, если не открыт выбор карты
+	options.visibility_changed.connect(func():
+		if is_inside_tree() and not Curtain.busy:
+			get_tree().paused = options.visible or card_screen.visible)
 	# ИЗМЕНЕНО 23.12 18:45: окно опций всегда рисуется поверх остального интерфейса.
 	#   Почему: надпись «Мёртвый пригород / Продержись 10 волн!» добавляется в интерфейс позже и
 	#   вылезала поверх окна опций. z_index = 100 поднимает окно выше всех соседей, в каком бы порядке их ни добавили.
 	options.z_index = 100
 	var topbar := GameMenu.top_bar(func(): options.visible = true)
-	ui.add_child(topbar.root)
+	menu_layer.add_child(topbar.root)
+	menu_layer.move_child(topbar.root, 0)
 	# ИЗМЕНЕНО 24.12, 22:10 (Никита: «Приготовься можно убрать»): сразу номер волны — «ВОЛНА 1 / 8»
 	wave_label = _make_label(tr("WAVE %d / %d") % [maxi(wave, 1), MAP_WAVES], 15)   # ИЗМЕНЕНО 04:35: 17 → 15 (шестерёнка в углу забрала место)   # ИЗМЕНЕНО (02:25)
 	wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1268,6 +1453,20 @@ func _build_ui() -> void:
 	var speed := GameMenu.speed_button()
 	ui.add_child(speed)
 	speed.position = Vector2(626, 150)
+	# ИЗМЕНЕНО 26.12.2026, 15:00 (Никита: «надо писать твой уровень, но не внизу»): УРОВЕНЬ — синий круг слева под портретом, крупная цифра
+	var tag := TextureRect.new()
+	tag.texture = UISkin.tex("arcade/arc_round_blue")
+	tag.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tag.position = Vector2(18, GameMenu.TOP_BAR_H + 14)
+	tag.size = Vector2(84, 84)
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(tag)
+	level_tag = _make_label("1", 36)
+	level_tag.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	level_tag.offset_bottom = -6
+	level_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	level_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tag.add_child(level_tag)
 	status_label = _make_label("", 26)
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status_label.add_theme_color_override("font_color", Color(0.45, 0.95, 0.5))
@@ -1281,7 +1480,7 @@ func _build_ui() -> void:
 	fps_label.position = Vector2(16, 170)
 	fps_label.modulate.a = 0.6
 	fps_label.visible = Settings.DEV_MODE
-	ui.move_child(options, -1)           # окно опций — поверх всего
+	# (ИЗМЕНЕНО 26.12.2026: окно настроек теперь на своём слое menu_layer — двигать его наверх не нужно)
 
 	# --- ИЗМЕНЕНО: НИЗ — одна латунная панель: [значок уровня | полоска XP], ниже HP стены ---
 	# Текст — ВНУТРИ полосок (по центру), так компактнее и красивее.
@@ -1308,7 +1507,8 @@ func _build_ui() -> void:
 	#   заклёпки «съедаются». Теперь панель ровно 172 px высотой (поля сверху/снизу по 45 — полоски точно посередине,
 	#   между верхними и нижними заклёпками), по бокам 58 — между боковыми. А тоньше всё становится от уменьшения
 	#   всей панели (PANEL_K): рамка, заклёпки и полоски вместе.
-	panel.add_theme_stylebox_override("panel", UISkin.panel(true, Vector4(58, 45, 58, 45)))
+	# ИЗМЕНЕНО 25.12, 19:30: окна игры стали аркадными, а эта панель остаётся стальной с 4 заклёпками — берём рамку напрямую
+	panel.add_theme_stylebox_override("panel", UISkin.box("panel_big", Vector4(58, 45, 58, 45)))
 	panel.custom_minimum_size = Vector2(0, 172)
 	var fit := func():
 		var ph := panel.get_combined_minimum_size().y
@@ -1872,6 +2072,59 @@ func _apply_base_buildings() -> void:
 		_ui_layer.add_child(_airstrike_button)
 
 
+# ===============================================================
+# ИЗМЕНЕНО 26.12, 00:50: УСИЛИТЕЛИ НА ОДИН БОЙ (куплены в магазине). Кнопки слева; нажал — усилитель тратится и действует до конца боя.
+#   Почему кнопкой, а не сразу в начале: игрок сам решает, нужен ли он в этом бою, и ничего не тратится зря.
+#     xp     — весь опыт ×2;   reroll — +3 перекрутки карт;   second — если стену сломают, она один раз восстановится.
+# ===============================================================
+var _boost_xp := 1.0
+var _second_chance := false
+
+func _build_boosters() -> void:
+	var row := 0
+	for id in Profile.BOOSTERS:
+		if Profile.boosters.get(id, 0) <= 0:
+			continue                       # нет в запасе — нет и кнопки
+		var b := RoundButton.new(84.0)
+		b.icon_tex = load("res://assets/ui/shop/boost_%s.png" % id)
+		b.badge = str(Profile.boosters[id])
+		b.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+		b.position = Vector2(12, 34 + row * 94)
+		b.pressed.connect(_on_booster.bind(id, b))
+		_ui_layer.add_child(b)
+		row += 1
+
+
+func _on_booster(id: String, b: Control) -> void:
+	if game_over or not Profile.use_booster(id):
+		return
+	b.queue_free()                         # один такой усилитель за бой: кнопка исчезает, даже если в запасе есть ещё
+	Effects.play_sound("new_level")
+	match id:
+		"xp":
+			_boost_xp = 2.0
+			_show_message(tr("BOOST_XP_ON"), 1.6)
+		"reroll":
+			rerolls_left += 3
+			_show_message(tr("BOOST_REROLL_ON"), 1.6)
+		"second":
+			_second_chance = true
+			_show_message(tr("BOOST_SECOND_ON"), 1.6)
+
+
+# Стена сломана, но «Второй шанс» включён: половина HP обратно, а зомби у стены отбрасывает
+func _revive_wall() -> void:
+	gate._is_destroyed = false
+	gate.heal(gate.max_hp * 0.5)
+	Effects.play_sound("build")
+	_shake_camera(0.4, 0.7)
+	_show_message(tr("Second chance"), 2.0)
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.position.z > -4.0:
+			e.stun(1.5)
+			e.knock_back(6.0)
+
+
 # Авиаудар: каждый зомби на поле теряет долю своего ПОЛНОГО здоровья (40/55/70% по уровню площадки).
 # Взрывы рисуем не над всеми (на телефоне это дорого), а над первыми 12 — этого хватает для картинки.
 func _on_airstrike() -> void:
@@ -2163,15 +2416,70 @@ func _build_stakes() -> void:
 	add_child(node)
 
 
+# АКТИВНЫЕ ШИПЫ У СТЕНЫ (ИЗМЕНЕНО 26.12.2026, 13:25; Никита: «возле ворот нужна активная защита, чтобы через время они подыхали»).
+#   Раньше колья просто тихо снимали 6 % в секунду — этого не было видно. Теперь раз в SPIKE_EVERY секунд из земли вдоль всей
+#   стены выскакивают стальные шипы и бьют всех, кто стоит вплотную: 22 % здоровья (бронированных — 9 %).
+#   В среднем это те же 5–6 % в секунду, баланс не меняется, но удар видно и слышно.
+#   Мастерская ускоряет механизм: −0.3 с за каждый её уровень.
+const SPIKE_EVERY := 4.2
+var _spikes: MultiMeshInstance3D
+
+var _groan_t := 2.0
+
 func _stakes_tick(delta: float) -> void:
 	_stake_t += delta
-	if _stake_t < 1.0:
+	if _stake_t < maxf(SPIKE_EVERY - 0.3 * Profile.building_level("workshop"), 2.4):
 		return
-	_stake_t -= 1.0
-	for e in get_tree().get_nodes_in_group("enemies"):
-		if e.get("flying") or not e.get("_at_gate"):
-			continue
-		e.take_damage(e.max_hp * STAKE_SHARE, "spikes")
+	var targets: Array = get_tree().get_nodes_in_group("enemies").filter(func(e): return not e.get("flying") and e.get("_at_gate"))
+	if targets.is_empty():
+		return                                    # никого у стены — механизм заряжен и ждёт
+	_stake_t = 0.0
+	_spikes_up()
+	for e in targets:
+		e.take_damage(e.max_hp * (0.09 if e.get("kind") == "golem" else 0.22), "spikes")
+		Effects.burst(self, e.global_position + Vector3(0, 0.5, 0), Color(0.45, 0.02, 0.03), 5, 0.09)
+
+
+# Шипы выскакивают за 0.07 с, стоят 0.35 с и уходят в землю. Все сразу — один MultiMesh (одна команда видеокарте).
+func _spikes_up() -> void:
+	if _spikes == null:
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.0
+		cone.bottom_radius = 0.13
+		cone.height = 1.5
+		cone.radial_segments = 5
+		cone.rings = 1
+		var steel := StandardMaterial3D.new()
+		steel.albedo_color = Color(0.62, 0.64, 0.68)
+		steel.metallic = 0.4
+		steel.roughness = 0.45
+		cone.material = steel
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = cone
+		var n := int((SPAWN_HALF_WIDTH + 3.0) * 2.0 / 0.45)
+		mm.instance_count = n * 2
+		for i in n * 2:
+			var sx := -SPAWN_HALF_WIDTH - 3.0 + (i / 2) * 0.45 + (0.22 if i % 2 else 0.0)
+			var b := Basis(Vector3.RIGHT, randf_range(-0.45, -0.1)).rotated(Vector3.UP, randf_range(-0.3, 0.3))
+			mm.set_instance_transform(i, Transform3D(b, Vector3(sx, 0.6, _enemy_stop_z(sx) - (0.55 if i % 2 else 0.05))))
+		_spikes = MultiMeshInstance3D.new()
+		_spikes.multimesh = mm
+		_spikes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_spikes)
+	_spikes.position.y = -1.6
+	_spikes.visible = true
+	Effects.play_sound("spikes")
+	var tw := _spikes.create_tween()
+	tw.tween_property(_spikes, "position:y", 0.0, 0.07)
+	tw.tween_interval(0.35)
+	tw.tween_property(_spikes, "position:y", -1.6, 0.4).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func(): _spikes.visible = false)
+
+
+# По стене ударили: пыль у ворот и совсем лёгкая дрожь камеры (стена при этом неподвижна, см. gate.gd)
+func _on_gate_bumped() -> void:
+	Effects.puff(self, Vector3(randf_range(-2.5, 2.5), 0.8, _enemy_stop_z(0.0) + 0.4), Vector3.UP, Color(0.6, 0.57, 0.52), 4, 0.25, 0.7)
 
 
 # ИЗМЕНЕНО 25.12, 11:40 — НОВЫЕ ФУНКЦИИ этапа «сок».
@@ -2200,14 +2508,19 @@ func _juice_kill(enemy) -> void:
 			_combo_label.queue_free()
 		# цвет «накаляется» с ростом серии: жёлтый → оранжевый → красный
 		var heat := clampf((_combo - 3) / 15.0, 0.0, 1.0)
-		_combo_label = Juice.pop_label(_hud_layer(), "×%d" % _combo, 64 + mini(_combo, 20) * 2,
-			Color(1.0, 0.9, 0.3).lerp(Color(1.0, 0.3, 0.15), heat), 0.24, 1.0)
+		# ИЗМЕНЕНО 25.12, 19:30: счётчик на огненной плашке (arc_combo_badge); плашка растёт вместе с серией.
+		#   Цифра светлая: на красной плашке красная цифра была бы не видна.
+		var grow := 1.0 + mini(_combo, 20) * 0.02
+		_combo_label = Juice.pop_label(_hud_layer(), "×%d" % _combo, roundi(46 * grow),
+			Color(1.0, 0.95, 0.6).lerp(Color.WHITE, heat), 0.24, 1.0, "arc_combo_badge", Vector2(250, 100) * grow)
+		Effects.play_sound("combo")
 
 
 # Шарик долетел: полоска опыта коротко «глотает» — подпрыгивает по высоте.
 func _xp_gulp() -> void:
 	if not is_instance_valid(xp_bar):
 		return
+	Effects.play_sound("xp_collect")      # ИЗМЕНЕНО 25.12, 19:30
 	xp_bar.pivot_offset = xp_bar.size * 0.5
 	xp_bar.scale = Vector2(1.0, 1.35)
 	xp_bar.create_tween().tween_property(xp_bar, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK)
@@ -2222,5 +2535,5 @@ func _juice_wave_cleared() -> void:
 	get_tree().create_timer(0.6, true, false, true).timeout.connect(func():
 		if not game_over:
 			Engine.time_scale = before)
-	Juice.pop_label(_hud_layer(), tr("Wave %d cleared!") % wave, 84, Color(1.0, 0.85, 0.3), 0.4, 1.6)
-	Effects.play_sound("level_up")
+	Juice.pop_label(_hud_layer(), tr("Wave %d cleared!") % wave, 40, Color(1.0, 0.85, 0.3), 0.4, 1.6, "arc_wave_banner", Vector2(640, 180))   # ИЗМЕНЕНО 25.12, 19:30: на баннере
+	Effects.play_sound("new_level")

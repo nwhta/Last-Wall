@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://fa1xhl3t2irc"
-path="res://.godot/imported/tex_metal_rust.png-82ac6f7f001b1895e202f5b5e5ddb092.ctex"
+path.s3tc="res://.godot/imported/tex_metal_rust.png-82ac6f7f001b1895e202f5b5e5ddb092.s3tc.ctex"
+path.etc2="res://.godot/imported/tex_metal_rust.png-82ac6f7f001b1895e202f5b5e5ddb092.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/tex_metal_rust.png"
-dest_files=["res://.godot/imported/tex_metal_rust.png-82ac6f7f001b1895e202f5b5e5ddb092.ctex"]
+dest_files=["res://.godot/imported/tex_metal_rust.png-82ac6f7f001b1895e202f5b5e5ddb092.s3tc.ctex", "res://.godot/imported/tex_metal_rust.png-82ac6f7f001b1895e202f5b5e5ddb092.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

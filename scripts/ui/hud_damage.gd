@@ -9,6 +9,11 @@
 #   Раскладка НЕсимметричная: случайные точки по всей ширине, кровь больше справа (rng), дырки — очередью.
 # Если позже ChatGPT нарисует настоящие картинки (assets/ui/damage/blood_1.png …) — они рисуются вместо кругов.
 # Раскладка случайная, но ПОСТОЯННАЯ (seed): от кадра к кадру пятна не прыгают.
+#
+# ИЗМЕНЕНО 26.12.2026, 13:25 (Никита: «на панелях, кроме дырок, — вмятины, царапины, кровь, всё разное… нарисуй кодом»):
+#   вместо кружков и линий кладём готовые картинки assets/ui/damage/*.png. Их форму посчитала программа: у вмятины настоящая
+#   глубина, поэтому тень и блик лежат правильно. Каждый след своего размера, поворота и яркости — одинаковых не видно.
+#   Почему картинки, а не рисование каждый раз: объём кружками не показать, а картинка на телефоне ещё и дешевле.
 extends Control
 
 var level := 0.0:
@@ -17,6 +22,21 @@ var level := 0.0:
 		_rebuild()
 
 var _blood_tex: Array = []
+# ВИДЫ СЛЕДОВ. const + preload: картинки загружаются один раз на всю игру, сколько бы панелей ни было
+const DENTS := [preload("res://assets/ui/damage/dent_1.png"), preload("res://assets/ui/damage/dent_2.png"),
+	preload("res://assets/ui/damage/dent_3.png"), preload("res://assets/ui/damage/dent_4.png")]
+const SCRATCHES := [preload("res://assets/ui/damage/scratch_1.png"), preload("res://assets/ui/damage/scratch_2.png"),
+	preload("res://assets/ui/damage/scratch_3.png"), preload("res://assets/ui/damage/scratch_4.png")]
+const HOLES := [preload("res://assets/ui/damage/hole_1.png"), preload("res://assets/ui/damage/hole_2.png"), preload("res://assets/ui/damage/hole_3.png")]
+const SMEARS := [preload("res://assets/ui/damage/smear_1.png"), preload("res://assets/ui/damage/smear_2.png")]
+
+
+# ПОСТАВИТЬ СЛЕД: картинка tex с центром в c, шириной px точек, повёрнутая на rot радиан. alpha — насколько заметна.
+#   draw_set_transform временно сдвигает и поворачивает «лист бумаги», а в конце мы возвращаем его на место.
+func _stamp(ci: CanvasItem, tex: Texture2D, c: Vector2, px: float, rot: float, alpha: float = 1.0) -> void:
+	ci.draw_set_transform(c, rot, Vector2.ONE)
+	ci.draw_texture_rect(tex, Rect2(-px / 2.0, -px / 2.0, px, px), false, Color(1, 1, 1, alpha))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 # ИЗМЕНЕНО 24.12, 04:20 (Никита: «в бою наверху — рандомно кровь и дырки»): раскладка своя в КАЖДОМ бою
 #   (seed выбирается случайно при создании), но внутри боя не прыгает.
 var seed_value := 0
@@ -107,35 +127,13 @@ func _paint(ci: CanvasItem, size: Vector2) -> void:
 			continue
 		var ha := rng.randf_range(-PI, PI)
 		ci.draw_line(hp0, hp0 + Vector2.from_angle(ha) * rng.randf_range(5.0, 22.0), Color(0.86, 0.84, 0.78, 0.22), 0.8, true)
-	for i in int(round(k * 22.0)):
+	for i in int(round(k * 13.0)):
 		var p0 := Vector2(rng.randf() * w, rng.randf_range(0.1, 0.9) * h)
 		if _skip(p0):
 			continue
-		var kind := rng.randi_range(0, 2)
-		var len := rng.randf_range(12.0, 110.0) if rng.randf() < 0.6 else rng.randf_range(12.0, 35.0)
-		var ang := rng.randf_range(-PI, PI)
-		var bend := rng.randf_range(-0.12, 0.12)
-		var claws := rng.randi_range(1, 3)
-		var width := rng.randf_range(1.0, 2.2)
-		for cidx in claws:
-			var pts := PackedVector2Array()
-			var a := ang
-			var nrm := Vector2(-sin(ang), cos(ang))
-			var p := p0 + nrm * cidx * rng.randf_range(4.0, 7.0)
-			var steps := int(len / 4.0)
-			for st in steps:
-				pts.append(p)
-				if kind == 1:
-					a += bend + rng.randf_range(-0.05, 0.05)       # кривая
-				elif kind == 2 and st == steps / 2:
-					a += PI / 2.0 * (1.0 if bend > 0.0 else -1.0)   # излом под прямым углом
-				p += Vector2(cos(a), sin(a)) * 4.0
-			if pts.size() >= 2:
-				ci.draw_polyline(pts, Color(0.82, 0.8, 0.74, 0.45), width, true)
-				var shade := PackedVector2Array()
-				for q in pts:
-					shade.append(q + Vector2(0.8, 1.0))
-				ci.draw_polyline(shade, Color(0, 0, 0, 0.35), 1.0, true)
+		# размер от мелкой чиркнувшей до глубокой борозды во всю панель; под любым углом
+		var px := rng.randf_range(60.0, 130.0) if rng.randf() < 0.35 else rng.randf_range(22.0, 60.0)
+		_stamp(ci, SCRATCHES[rng.randi_range(0, 3)], p0, px, rng.randf() * TAU, rng.randf_range(0.45, 0.95))
 	# 2. кровь
 	for i in int(round(k * 6.0)):
 		var c := Vector2(rng.randf() * w, rng.randf_range(0.1, 0.7) * h)
@@ -146,18 +144,9 @@ func _paint(ci: CanvasItem, size: Vector2) -> void:
 			var t: Texture2D = _blood_tex[i % _blood_tex.size()]
 			ci.draw_texture_rect(t, Rect2(c - Vector2(r, r) * 2.5, Vector2(r, r) * 5.0), false)
 			continue
-		var red := Color(0.3, 0.02, 0.05, 0.9)   # ИЗМЕНЕНО 03:58 (Никита: «чуть более бордовая»): было (0.42, 0.02, 0.02)
-		ci.draw_circle(c, r, red)
-		for s in rng.randi_range(5, 9):
-			var a := rng.randf() * TAU
-			var d := r + rng.randf_range(2.0, 14.0)
-			ci.draw_circle(c + Vector2(cos(a), sin(a)) * d, rng.randf_range(1.2, 3.5), red)
-		for s in rng.randi_range(1, 2):                  # потёки вниз
-			var x := c.x + rng.randf_range(-r * 0.6, r * 0.6)
-			var dl := rng.randf_range(8.0, 22.0)
-			ci.draw_line(Vector2(x, c.y), Vector2(x, c.y + dl), red, rng.randf_range(2.0, 3.5), true)
-			ci.draw_circle(Vector2(x, c.y + dl), 2.4, red)
-		ci.draw_circle(c + Vector2(-r * 0.3, -r * 0.3), r * 0.3, Color(0.5, 0.08, 0.12, 0.35))   # блик — «мокрая»
+		# ладонью мазнули — под любым углом; потёк — почти прямо: кровь течёт вниз
+		var hand := rng.randf() < 0.4
+		_stamp(ci, SMEARS[0 if hand else 1], c, r * rng.randf_range(4.0, 6.5), rng.randf() * TAU if hand else rng.randf_range(-0.12, 0.12), rng.randf_range(0.75, 1.0))
 	# 3. ИЗМЕНЕНО 24.12, 20:40 (Никита: «пули не вместе, а по 2–3 максимум, рандомно; кое-где от них вмятины,
 	#   они все одинаковые; вмятины в случайных местах, но не много; царапины, потёртости»).
 	#   Было: две длинные «очереди» одинаковых дырок. Стало: ГРУППЫ по 1–3 попадания в случайных местах
@@ -189,40 +178,16 @@ func _paint(ci: CanvasItem, size: Vector2) -> void:
 			_dent(ci, c, rng.randf_range(7.0, 14.0), rng)
 
 
-# ВМЯТИНА: металл вдавлен. Свет на панели «сверху-слева», поэтому у вогнутой ямки ВЕРХНИЙ-ЛЕВЫЙ край
-#   в тени (тёмный полумесяц), а НИЖНИЙ-ПРАВЫЙ — освещён (светлый). Рисуем стопкой полупрозрачных кругов
-#   со сдвигом — получается мягкий объём без картинки. Сама ямка чуть темнее панели.
+# ВМЯТИНА радиусом r. Поворачиваем лишь чуть-чуть (±0.35 рад): свет на всех панелях падает слева сверху, и у перевёрнутой
+#   вмятины тень оказалась бы не с той стороны — она стала бы выглядеть шишкой.
 func _dent(ci: CanvasItem, c: Vector2, r: float, rng: RandomNumberGenerator) -> void:
-	var sq := Vector2(1.0, rng.randf_range(0.7, 1.0))          # чуть сплюснута — ямки разные
-	var rot := rng.randf_range(-0.4, 0.4)
-	for i in 4:
-		var t := float(i) / 3.0
-		ci.draw_set_transform(c, rot, sq)
-		ci.draw_circle(Vector2(r * 0.18, r * 0.18) * (1.0 - t), r * (1.0 - t * 0.35), Color(0.85, 0.82, 0.75, 0.11))   # блик снизу-справа
-		ci.draw_circle(Vector2(-r * 0.2, -r * 0.2) * (1.0 - t), r * (0.85 - t * 0.3), Color(0, 0, 0, 0.2))           # тень сверху-слева
-	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	ci.draw_arc(c, r * 0.95, PI * 0.15, PI * 0.85, 10, Color(0.9, 0.88, 0.8, 0.25), 1.0, true)   # светлая кромка снизу
+	_stamp(ci, DENTS[rng.randi_range(0, 3)], c, r * 3.2, rng.randf_range(-0.35, 0.35), rng.randf_range(0.6, 0.95))
 
 
-# ДЫРКА ОТ ПУЛИ: каждая чуть разная — калибр, форма ободка (неровный многоугольник «лепестками»
-#   вывернутого металла), число и длина трещин 2–5, иногда след копоти/ржавчины вокруг.
+# ДЫРКА ОТ ПУЛИ калибром r (радиус чёрной середины). На картинке середина занимает лишь часть ширины, поэтому px больше r в 7–10 раз
 func _hole(ci: CanvasItem, c: Vector2, r: float, rng: RandomNumberGenerator) -> void:
-	if rng.randf() < 0.4:
-		ci.draw_circle(c, r * 2.4, Color(0.12, 0.08, 0.05, 0.18))   # копоть/ржавчина вокруг
-	# ИЗМЕНЕНО 21:35: ободок и дырку рисуем кругами (многоугольники с «лепестками» иногда не триангулировались)
-	ci.draw_circle(c, r + 1.8, Color(0.72, 0.7, 0.64, 0.7))          # вывернутый светлый металл
-	for i in rng.randi_range(4, 7):                                  # неровные «лепестки» по краю
-		var a := rng.randf() * TAU
-		ci.draw_circle(c + Vector2(cos(a), sin(a)) * (r + 1.2), rng.randf_range(1.0, 2.0), Color(0.75, 0.73, 0.67, 0.7))
-	ci.draw_circle(c, r, Color(0.02, 0.02, 0.02, 0.96))
-	ci.draw_circle(c + Vector2(rng.randf_range(-0.6, 0.6), rng.randf_range(-0.6, 0.6)), r * 0.85, Color(0, 0, 0, 1))
-	for s in rng.randi_range(2, 5):
-		var a := rng.randf() * TAU
-		var r0 := r + 1.5
-		var l := rng.randf_range(4.0, 12.0)
-		var mid := c + Vector2(cos(a), sin(a)) * (r0 + l * 0.5) + Vector2(rng.randf_range(-1.5, 1.5), rng.randf_range(-1.5, 1.5))
-		ci.draw_polyline(PackedVector2Array([c + Vector2(cos(a), sin(a)) * r0, mid, c + Vector2(cos(a), sin(a)) * (r0 + l)]), Color(0.05, 0.05, 0.05, 0.55), 1.0, true)
-
+	var i := rng.randi_range(0, 2)
+	_stamp(ci, HOLES[i], c, r * [9.0, 6.5, 10.0][i], rng.randf_range(-0.5, 0.5))
 
 
 func _skip(p: Vector2) -> bool:

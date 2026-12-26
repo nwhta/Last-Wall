@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cnmk2tapy68mb"
-path="res://.godot/imported/pr_substation_sub_front.png-5f8f973604a3c6f04a26cf24552ad881.ctex"
+path.s3tc="res://.godot/imported/pr_substation_sub_front.png-5f8f973604a3c6f04a26cf24552ad881.s3tc.ctex"
+path.etc2="res://.godot/imported/pr_substation_sub_front.png-5f8f973604a3c6f04a26cf24552ad881.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "19b9aa9a839340a2621b3cd14cb76698"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/props/pr_substation_sub_front.png"
-dest_files=["res://.godot/imported/pr_substation_sub_front.png-5f8f973604a3c6f04a26cf24552ad881.ctex"]
+dest_files=["res://.godot/imported/pr_substation_sub_front.png-5f8f973604a3c6f04a26cf24552ad881.s3tc.ctex", "res://.godot/imported/pr_substation_sub_front.png-5f8f973604a3c6f04a26cf24552ad881.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

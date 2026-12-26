@@ -94,7 +94,8 @@ const TOP_SLOTS := [Rect2(140, 62, 138, 33), Rect2(320, 62, 132, 33), Rect2(493,
 # slot2/slot3 растягиваются на свободное место (EXPAND_FILL), поэтому ресурсам всегда хватает ширины.
 # Каждый ресурс кладётся в свою «плашку» (res_pill) фиксированной ширины — числа не наезжают на иконки.
 const TOP_BAR_H := 108.0   # ИЗМЕНЕНО 23.12, 17:45 (отзыв Никиты:) высота верхней панели — одна на всю игру
-static func top_bar(on_gear: Callable) -> Dictionary:
+# ИЗМЕНЕНО 25.12, 23:30: on_face — что делать при нажатии на портрет (хаб открывает профиль с рекордами). Не передали — портрет не нажимается.
+static func top_bar(on_gear: Callable, on_face: Callable = Callable()) -> Dictionary:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	# ИЗМЕНЕНО 23.12, 17:45 (отзыв Никиты: «верхняя плашка слишком большая, урезать там, где нет данных»):
@@ -132,6 +133,13 @@ static func top_bar(on_gear: Callable) -> Dictionary:
 	face.custom_minimum_size = Vector2(76, 76)
 	face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(face)
+	if on_face.is_valid():
+		var tap := Button.new()                       # прозрачная кнопка поверх портрета
+		tap.set_anchors_preset(Control.PRESET_FULL_RECT)
+		for state in ["normal", "hover", "pressed", "focus"]:
+			tap.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		tap.pressed.connect(func(): Effects_click(face); on_face.call())
+		face.add_child(tap)
 	var xp := UISkin.mini_bar(150, 24)
 	col.add_child(xp.holder)
 	xp.bar.value = float(Profile.global_xp) / Profile.xp_to_next() * 100.0
@@ -201,7 +209,7 @@ static func res_pill(icon_name: String, min_w: float = 56.0) -> Dictionary:
 	pill.add_child(h)
 	h.add_child(UISkin.icon(icon_name, 26))
 	var l := _label("0", 18, Color(1.0, 0.92, 0.75))
-	l.custom_minimum_size = Vector2(minf(min_w, 34.0), 0)   # ИЗМЕНЕНО 04:15: под текст, без лишнего места
+	l.custom_minimum_size = Vector2(minf(min_w, 44.0), 0)   # ИЗМЕНЕНО 26.12, 02:30: 34 → 44, «2.0k» обрезалось, а в магазине важно видеть крышки     # ИЗМЕНЕНО 04:15: под текст, без лишнего места
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.clip_text = true
@@ -309,7 +317,7 @@ static func build_options(parent: Node, in_battle: bool, on_leave: Callable) -> 
 	lang.item_selected.connect(func(i):
 		Settings.set_language(Settings.LANGUAGES[i])
 		if not in_battle:
-			shade.get_tree().reload_current_scene())   # в хабе — перестроить тексты сразу
+			Curtain.go("res://scenes/hub.tscn"))   # ИЗМЕНЕНО 25.12, 18:00: через занавес   # в хабе — перестроить тексты сразу
 	_big(lang)
 	box.add_child(lang)
 	var back := Button.new()
@@ -325,6 +333,62 @@ static func build_options(parent: Node, in_battle: bool, on_leave: Callable) -> 
 	UISkin.button(leave, "red")                            # ИЗМЕНЕНО (23:10): красная — выход
 	leave.pressed.connect(on_leave)
 	box.add_child(leave)
+	return shade
+
+
+# ИЗМЕНЕНО 26.12, 02:00: ПУСТОЕ ОКНО поверх всего: затемнение + панель по центру. Общее для профиля, героев и магазина —
+#   все окна выглядят одинаково. Возвращает shade (удалил его — закрыл окно) и box (сюда класть содержимое).
+#   Затемнение ловит нажатия, поэтому сквозь окно ничего не нажмётся; нажал мимо панели — окно закрылось.
+static func window(parent: Node) -> Dictionary:
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.7)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and not ev.pressed:
+			shade.queue_free())
+	parent.add_child(shade)
+	var center := CenterContainer.new()                # держит окно посередине, какого бы размера оно ни вышло
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.add_child(center)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UISkin.panel(true, Vector4(44, 44, 44, 44)))
+	panel.custom_minimum_size = Vector2(640, 0)
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	panel.add_child(box)
+	return {"shade": shade, "box": box}
+
+
+# ИЗМЕНЕНО 25.12, 23:30: ОКНО ПРОФИЛЯ — уровень, опыт и рекорды. Раньше рекорды лежали на вкладке «Склад»; вкладки больше нет,
+# а рекорды — это про игрока, поэтому теперь они здесь: нажми на портрет вверху слева.
+# Окно строится заново при каждом открытии — числа всегда свежие. Возвращает затемнение; кнопка «Закрыть» его удаляет.
+static func build_profile(parent: Node) -> Control:
+	var w := window(parent)
+	var shade: Control = w.shade
+	var box: VBoxContainer = w.box
+	var face := UISkin.avatar(130)
+	face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(face)
+	var who: String = Profile.nickname if Profile.nickname != "" else _t("Commander")
+	var title := _label("%s   %s" % [who, _t("Lv. %d") % Profile.global_level], 34, TEXT)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var s: Dictionary = Profile.stats
+	for line in [[_t("Runs played"), s.runs], [_t("Maps cleared"), s.maps_cleared],
+			[_t("Best run (waves)"), s.best_wave], [_t("Waves held in total"), s.total_waves]]:
+		var row := HBoxContainer.new()
+		var name_l := _label(line[0], 26, Color(0.95, 0.92, 0.85))
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL    # название тянется, число прижато вправо
+		row.add_child(name_l)
+		row.add_child(_label(str(line[1]), 30, TEXT))
+		box.add_child(row)
+	var close := Button.new()
+	close.text = _t("Close")
+	_big(close)
+	close.pressed.connect(shade.queue_free)
+	box.add_child(close)
 	return shade
 
 

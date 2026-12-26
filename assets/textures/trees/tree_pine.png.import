@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dyyo5c0e2hja"
-path="res://.godot/imported/tree_pine.png-c537614c825f9ae0069f11e035e647d8.ctex"
+path.s3tc="res://.godot/imported/tree_pine.png-c537614c825f9ae0069f11e035e647d8.s3tc.ctex"
+path.etc2="res://.godot/imported/tree_pine.png-c537614c825f9ae0069f11e035e647d8.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/trees/tree_pine.png"
-dest_files=["res://.godot/imported/tree_pine.png-c537614c825f9ae0069f11e035e647d8.ctex"]
+dest_files=["res://.godot/imported/tree_pine.png-c537614c825f9ae0069f11e035e647d8.s3tc.ctex", "res://.godot/imported/tree_pine.png-c537614c825f9ae0069f11e035e647d8.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -74,9 +74,14 @@ static func merge_static(owner: Node3D, skip_in: Dictionary = {}) -> int:
 			#   Материал части: сначала «override» на узле, потом общий override, потом материал из меша.
 			#   Так 8 одинаковых фонарей или штабелей ящиков рисуются несколькими командами, а не 8×N.
 			for surf in mi.mesh.get_surface_count():
-				var mat: Material = mi.get_surface_override_material(surf)
+				# ИЗМЕНЕНО 26.12.2026, 12:45 — БАГ «земля в бою одного цвета». Порядок материалов должен быть как у самого Godot:
+				#   1) material_override (общий, закрывает всё), 2) материал части на узле, 3) материал из меша. Раньше первым шёл
+				#   пункт 2: у земли там лежал старый коричневый цвет из main.tscn, и картинка ChatGPT после склейки пропадала.
+				var mat: Material = mi.material_override
 				if mat == null:
-					mat = mi.material_override if mi.material_override else mi.mesh.surface_get_material(surf)
+					mat = mi.get_surface_override_material(surf)
+				if mat == null:
+					mat = mi.mesh.surface_get_material(surf)
 				if mat == null:
 					continue
 				var key := _mat_key(mat)
