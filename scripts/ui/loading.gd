@@ -177,6 +177,55 @@ func _draw() -> void:
 		draw_string(font, Vector2(0, h * 0.985), "%s · %d s" % [Curtain.stage, int(Curtain.stage_seconds())],
 			HORIZONTAL_ALIGNMENT_CENTER, w, 16, Color(1, 1, 1, 0.45))
 	draw_string(font, Vector2(0, h * 0.44), "%d%%" % roundi(_progress * 100.0), HORIZONTAL_ALIGNMENT_CENTER, w, 34, Color(1, 1, 1, 0.9))
+	_draw_sketch_walker(Vector2(w * 0.5, h * 0.565), h * 0.07)   # ИЗМЕНЕНО 29.12.2026: идущий «набросок» зомби
+
+
+# ИДУЩИЙ ЗОМБИ-НАБРОСОК (ИЗМЕНЕНО 29.12.2026, новая функция; Никита: «значок непрорисованный — как зомби ходит,
+#   это будет прикольно»). Значок «загрузка идёт»: фигурка из линий, будто нарисована карандашом и не дорисована.
+#   Как сделана: точки суставов считаем от времени (_t): ноги ходят синусом в противофазе, руки вытянуты вперёд
+#   и покачиваются, тело чуть кренится и подпрыгивает на каждом шаге. Каждую кость рисуем ДВАЖДЫ с маленьким
+#   дрожащим сдвигом — так выглядит набросок от руки. Под ногами едет пунктир «земли» — видно, что он идёт.
+#   foot — где стоят ноги (центр), s — рост фигурки в пикселях.
+func _draw_sketch_walker(foot: Vector2, s: float) -> void:
+	var t := _t * 5.0                                   # темп шага
+	var col := Color(0.92, 0.88, 0.78, 0.85)
+	var bob := absf(sin(t)) * s * 0.05                  # подпрыгивает на каждом шаге
+	var hip := foot + Vector2(0, -s * 0.48 - bob)
+	var neck := hip + Vector2(s * 0.08, -s * 0.36)      # наклон вперёд — зомби сутулится
+	var head := neck + Vector2(s * 0.06, -s * 0.11)
+	var swing := sin(t) * 0.5                            # размах ног (радианы)
+	var legs := []
+	for side in [1.0, -1.0]:
+		var a: float = swing * side
+		var knee: Vector2 = hip + Vector2(sin(a), cos(a)) * s * 0.25
+		var heel: Vector2 = knee + Vector2(sin(a - 0.35 * absf(a)), cos(a - 0.35 * absf(a))) * s * 0.25
+		legs.append([hip, knee, heel])
+	var arm_sway := sin(t * 0.5) * s * 0.03
+	var arms := [[neck, neck + Vector2(s * 0.34, s * 0.02 + arm_sway)],
+		[neck, neck + Vector2(s * 0.3, s * 0.08 - arm_sway)]]
+	var bones := [[hip, neck]]
+	for l in legs:
+		bones.append([l[0], l[1]])
+		bones.append([l[1], l[2]])
+	bones.append_array(arms)
+	for pass_i in 2:                                     # два прохода с дрожью — «карандашный» набросок
+		var j := s * 0.025
+		var off := Vector2(sin(_t * 23.0 + pass_i * 2.1) * j, cos(_t * 19.0 + pass_i * 1.3) * j)
+		var c := col if pass_i == 0 else Color(col, 0.4)
+		for b in bones:
+			draw_line(b[0] + off, b[1] + off, c, 2.0 if pass_i == 0 else 1.2, true)
+		draw_arc(head + off, s * 0.085, 0.0, TAU * 0.85, 10, c, 2.0 if pass_i == 0 else 1.2, true)   # голова не замкнута — «недорисована»
+	# пунктир земли: едет назад, пока он идёт
+	var dash := s * 0.16
+	var shift := fmod(_t * s * 0.9, dash * 2.0)
+	var x := -s * 0.7 - shift
+	while x < s * 0.7:
+		var x0 := maxf(x, -s * 0.7)
+		var x1 := minf(x + dash, s * 0.7)
+		if x1 > x0:
+			var fade := 1.0 - absf((x0 + x1) * 0.5) / (s * 0.7)
+			draw_line(foot + Vector2(x0, 1), foot + Vector2(x1, 1), Color(col, 0.6 * fade), 1.5)
+		x += dash * 2.0
 
 
 # СТЕНА. Блоки ложатся снизу вверх. Каждый второй ряд сдвинут на полблока, как кирпичи, поэтому в нём

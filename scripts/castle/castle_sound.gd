@@ -18,6 +18,9 @@
 extends Node
 
 const DIR := "res://assets/sounds/castle/"
+# ИЗМЕНЕНО 29.12.2026 21:55 (Никита: «убери звуки людей на базе»): голоса и гомон людей на площади выключены.
+#   true — вернуть. Генератор, машины, птицы, ветер остаются.
+const PEOPLE_SOUNDS := false
 const SFX := {
 	"hammer": ["hammer_1", "hammer_2", "hammer_3"],
 	"saw": ["saw_1"],
@@ -134,7 +137,8 @@ func _attach_3d() -> void:
 	var plaza := Node3D.new()
 	castle.add_child(plaza)
 	plaza.position = castle.PLAZA_CENTER + Vector3(0, 1.5, 0)
-	_crowd = _loop3d("crowd_bits", plaza, -6.0, 12.0)
+	if PEOPLE_SOUNDS:                                 # ИЗМЕНЕНО 21:55: без этого флага плеер голосов не создаётся вовсе
+		_crowd = _loop3d("crowd_bits", plaza, -6.0, 12.0)
 	var gen_spot := Node3D.new()
 	castle.add_child(gen_spot)
 	gen_spot.position = castle.PLOTS["power"] + Vector3(0, 1.0, 0)
@@ -152,7 +156,8 @@ func _process(delta: float) -> void:
 		l.player.stream_paused = not on or not (is_instance_valid(l.node) and l.node.is_visible_in_tree())
 	if _crowd:
 		_crowd.stream_paused = not on
-		_gen.stream_paused = not on or Profile.building_level("power") <= 0
+	if _gen:                                             # ИЗМЕНЕНО 21:55: генератор проверяем отдельно (раньше — внутри if _crowd)
+		_gen.stream_paused = not on or Profile.view_level("power") <= 0
 	if not on:
 		return
 	# 0..1: насколько камера отъехала (ZOOM_MIN … ZOOM_MAX)
@@ -164,7 +169,7 @@ func _process(delta: float) -> void:
 	_night.volume_db = linear_to_db(maxf(night, 0.001)) - 15.0
 	if _crowd:
 		_crowd.volume_db = linear_to_db(maxf(1.0 - night, 0.001)) - 6.0   # ночью люди спят
-	var foundry := Profile.building_level("power") > 0     # ИЗМЕНЕНО 25.12, 23:30: топливный склад теперь в Генераторах
+	var foundry := Profile.view_level("power") > 0     # ИЗМЕНЕНО 25.12, 23:30: топливный склад теперь в Генераторах
 	_fire.volume_db = -26.0 if foundry else -80.0
 	# 2) случайные события: у каждого вида свой таймер и свои серии/молчания
 	for kind in SPELLS:
@@ -192,7 +197,7 @@ func _process(delta: float) -> void:
 # Можно ли этому звуку звучать СЕЙЧАС (время суток + построенные здания).
 # Если нельзя — серия «проходит молча» (как будто птица пропела где-то далеко, не слышно).
 func _allowed(kind: String, night: float) -> bool:
-	var built := func(id): return Profile.building_level(id) > 0
+	var built := func(id): return Profile.view_level(id) > 0
 	match kind:
 		"bird":
 			return night < 0.5                      # днём и иногда в сумерках

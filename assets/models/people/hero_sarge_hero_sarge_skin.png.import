@@ -3,18 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cgmpuxjj5adio"
-path="res://.godot/imported/hero_sarge_hero_sarge_skin.png-896c9950ac893a423c0e5951155aea19.ctex"
+path.s3tc="res://.godot/imported/hero_sarge_hero_sarge_skin.png-896c9950ac893a423c0e5951155aea19.s3tc.ctex"
+path.etc2="res://.godot/imported/hero_sarge_hero_sarge_skin.png-896c9950ac893a423c0e5951155aea19.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "b55e77a9b52f23fc03c3d54a00e7422a"
+"md5": "2a58708f72c9a478f69f284207bbf1f7"
 }
 
 [deps]
 
 source_file="res://assets/models/people/hero_sarge_hero_sarge_skin.png"
-dest_files=["res://.godot/imported/hero_sarge_hero_sarge_skin.png-896c9950ac893a423c0e5951155aea19.ctex"]
+dest_files=["res://.godot/imported/hero_sarge_hero_sarge_skin.png-896c9950ac893a423c0e5951155aea19.s3tc.ctex", "res://.godot/imported/hero_sarge_hero_sarge_skin.png-896c9950ac893a423c0e5951155aea19.etc2.ctex"]
 
 [params]
 

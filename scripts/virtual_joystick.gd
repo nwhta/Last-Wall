@@ -18,6 +18,8 @@ class_name FloatingJoystick
 @export var knob_radius: float = 40.0    # размер «ручки» джойстика
 
 var output: Vector2 = Vector2.ZERO       # ← это читает игрок
+# ИЗМЕНЕНО 26.12.2026, 23:10 (План 3): касания, начатые внутри этих прямоугольников (кнопка «Огонь»), джойстик не забирает
+var blocked: Array = []                  # Array[Rect2] в пикселях экрана
 
 var _touch_index: int = -1               # какой палец управляет (-1 = никакой)
 var _base_pos: Vector2 = Vector2.ZERO    # где палец коснулся (центр джойстика)
@@ -29,7 +31,7 @@ var _knob_pos: Vector2 = Vector2.ZERO    # где палец сейчас
 func _input(event: InputEvent) -> void:
 	# --- 1. Касание или отпускание пальца ---
 	if event is InputEventScreenTouch:
-		if event.pressed and _touch_index == -1:
+		if event.pressed and _touch_index == -1 and not blocked.any(func(r): return r.has_point(event.position)):
 			# Первый палец коснулся → запоминаем его и ставим центр джойстика
 			_touch_index = event.index
 			_base_pos = event.position

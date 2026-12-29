@@ -88,7 +88,8 @@ const TYPES := {
 	"golem":   {"hp": 18.0, "speed": 1.3, "damage": 35.0, "attack": 2.2, "xp": 14.0, "knock": 0.0, "bar": true, "height": 3.1, "flying": false, "scale": 1.6},
 	"harpy":   {"hp": 0.6, "speed": 3.2, "damage": 6.0, "attack": 1.5, "xp": 1.0, "knock": 0.0, "bar": false, "height": 0.8, "flying": true, "scale": 1.5},
 	# ИЗМЕНЕНО (решение Никиты 23:40): ОРК — крепче гоблина (×3 HP), медленнее, бьёт топором сильнее
-	"orc":     {"hp": 3.0, "speed": 1.4, "damage": 12.0, "attack": 1.3, "xp": 2.5, "knock": 0.6, "bar": true, "height": 2.5, "flying": false, "scale": 1.45},
+	"orc":     {"hp": 2.0, "speed": 1.15, "damage": 12.0, "attack": 1.3, "xp": 1.7, "knock": 0.6, "bar": true, "height": 2.5, "flying": false, "scale": 1.45},
+	# ИЗМЕНЕНО 27.12.2026, 15:30: заражённый (orc) — теперь основная ТОЛПА: слабее поодиночке (HP 3.0 → 2.0), медленнее (1.4 → 1.15), опыта меньше (2.5 → 1.7), зато их много.
 	# ИЗМЕНЕНО (23:40): КАТАПУЛЬТА — гоблины подкатывают её на дистанцию, ставят и стреляют валунами
 	# по стене/башням. damage — урон валуна, attack — секунд между выстрелами. У стены не стоит.
 	"catapult": {"hp": 2.5, "speed": 2.0, "damage": 30.0, "attack": 6.0, "xp": 3.0, "knock": 0.0, "bar": true, "height": 2.5, "flying": false, "scale": 1.4},  # ИЗМЕНЕНО 22.12, 04:05 (Никита: «слишком много HP»): hp 5.0 → 2.5
@@ -149,7 +150,226 @@ var _model: Node3D
 var _anim: AnimationPlayer = null   # ИЗМЕНЕНО 23.12, 18:30 (Mixamo): у зомби Mixamo — проигрыватель анимаций, у коробочных — null
 var _skel: Skeleton3D = null
 var _anim_now := ""
-var _intro_t := 0.0          # ИЗМЕНЕНО 23.12, 18:45 (Mixamo, Никита: «расставь все анимации»): сколько ещё секунд длится «появление» (встаёт / кричит)
+var _intro_t := 0.0          # ===============================================================
+# ИЗМЕНЕНО 27.12.2026, 19:50 (ЗАДАНИЕ 13 ChatGPT): ИГРУШЕЧНЫЕ ЗОМБИ.
+#   Модель Mixamo остаётся (невидимой): её анимации задают ритм — когда зомби бьёт, падает, встаёт, умирает.
+#   Видна картинка из полосы шагов (4 кадра, assets/models/zombies_toy/zt_<вид>_<вариант>.png):
+#     • кадр шага — по пройденному пути: идёт быстрее — ноги мелькают чаще, стоит — стоит;
+#     • удар/укус — «бросок»: картинка шире и ниже;
+#     • упал (спотыкается) или умер — картинка «ложится» (сплющивается по высоте), потом растворяется;
+#     • ползун — ниже ростом; попадание — белая вспышка (та же, что была у модели).
+#   Вариант 0/1/2 — без ран / дыра в животе и ожог / укус, бинт и швы (нарисованы на кадрах заранее).
+# ===============================================================
+const TOY_KINDS := {"orc": "infected", "goblin": "runner", "cyclops": "brute", "golem": "armored",
+	"catapult": "spitter", "trebuchet": "brute", "harpy": "flyer"}
+const TOY_FIG := {"flyer": 0.72}       # какую долю кадра по высоте занимает фигура (у остальных ~0.906)
+const TOY_SHADER := preload("res://scripts/td/toy_zombie.gdshader")
+static var _toy_mats := {}
+var _toy: MeshInstance3D = null
+var _toy_wide := 1.0                   # во сколько раз _model толще по ширине (картинку не растягиваем — делим)
+var _toy_prev := Vector3.ZERO
+var _toy_phase := 0.0
+var _toy_dead_t := 0.0
+var _toy_sy := 1.0
+# ИЗМЕНЕНО 27.12.2026, 23:59 (Никита: «зомби — МОДЕЛИ, а не нарисованные»): 3D-игрушка с ногами и руками (toy_char.gd).
+#   Если модель вида есть (assets/models/chars/zombie_<вид>.glb) — ставим её; картинка-спрайт — только запасной вариант.
+const ToyChar = preload("res://scripts/td/toy_char.gd")
+var _tchar: Node3D = null
+var _tchar_yaw := 0.0
+var _tchar_attack_was := false
+var toy_model := ""          # ИЗМЕНЕНО 28.12.2026: своя модель (например, у босса вылазки boss_foreman) — если пусто, по виду зомби
+
+
+func _toy_build(cfg: Dictionary) -> bool:
+	if not Style.TOY:          # ИЗМЕНЕНО 28.12.2026: реалистичный стиль — зомби Mixamo с ранами на костях
+		return false
+	if not TOY_KINDS.has(kind):
+		return false
+	var look: String = TOY_KINDS[kind]
+	var model_name := toy_model if toy_model != "" and ToyChar.exists(toy_model) else "zombie_" + look
+	if ToyChar.exists(model_name):
+		for mi in _model.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).visible = false       # модель Mixamo не рисуем — только её анимации задают ритм
+		var hgt: float = MIXAMO_H if SKIN.has(kind) else 2.0 / maxf(_model.scale.y, 0.01)
+		_tchar = ToyChar.make(model_name, hgt)
+		_tchar.rotation.y = PI                           # у модели Mixamo «вперёд» — +Z, у нашей игрушки — −Z
+		var holder := Node3D.new()
+		holder.name = "ToyHolder"
+		_toy_wide = float(cfg.get("wide", 1.0))
+		holder.scale = Vector3(1.0 / _toy_wide, 1.0, 1.0 / _toy_wide)   # _model толще — модель не растягиваем
+		_model.add_child(holder)
+		holder.add_child(_tchar)
+		if kind == "trebuchet" and toy_model == "":
+			_tchar.tint(Color(0.7, 1.0, 0.55))           # «раздутый» — тот же громила, но кислотно-зелёный
+		_toy_prev = global_position
+		_tchar_yaw = global_rotation.y
+		return true
+	var variant := 0 if randf() < 0.32 else (1 if randf() < 0.5 else 2)
+	if look == "flyer":
+		variant = 0
+	var path := "res://assets/models/zombies_toy/zt_%s_%d.png" % [look, variant]
+	if not ResourceLoader.exists(path):
+		return false
+	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visible = false       # модель Mixamo не рисуем — только её анимации
+	var key := "%s_%d" % [look, variant]
+	if not _toy_mats.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = TOY_SHADER
+		m.set_shader_parameter("atlas", load(path))
+		_toy_mats[key] = m
+	var h: float = MIXAMO_H / float(TOY_FIG.get(look, 0.906))   # в единицах _model (он уже ×рост/2.03)
+	if not SKIN.has(kind):                                     # летун — старая «коробочная» модель со своим масштабом
+		h = 2.4 / float(TOY_FIG.get(look, 0.906)) / maxf(_model.scale.y, 0.01)
+	var q := QuadMesh.new()
+	q.size = Vector2(h, h)                                     # кадр квадратный
+	q.center_offset = Vector3(0, h / 2.0, 0)
+	_toy = MeshInstance3D.new()
+	_toy.mesh = q
+	_toy.material_override = _toy_mats[key]
+	_toy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_toy_wide = float(cfg.get("wide", 1.0))
+	_toy.scale = Vector3(1.0 / _toy_wide, 1.0, 1.0 / _toy_wide)
+	_model.add_child(_toy)
+	_toy.set_instance_shader_parameter("flip", 1.0 if randf() < 0.5 else 0.0)
+	_toy_prev = global_position
+	_toy_phase = randf() * 4.0
+	return true
+
+
+# ИЗМЕНЕНО 27.12.2026, 23:59: кадр 3D-игрушки — шаг по пройденному пути, наклон, удар, падение, ползание, вспышка.
+func _tchar_tick(delta: float) -> void:
+	var p := global_position
+	var moved := Vector2(p.x - _toy_prev.x, p.z - _toy_prev.z).length()
+	_toy_prev = p
+	var yaw := _model.global_rotation.y
+	var turn := wrapf(yaw - _tchar_yaw, -PI, PI) / maxf(delta, 0.0001)
+	_tchar_yaw = yaw
+	if flying:
+		moved += delta * 1.6                                   # крылья (руки летуна) машут всегда
+	_tchar.tick(moved, turn, delta)
+	var anim := String(_anim.current_animation) if _anim else ""
+	var atk := anim in ["attack", "bite"]
+	if atk and not _tchar_attack_was:
+		_tchar.attack()                                        # начало удара — руки рывком вперёд
+	_tchar_attack_was = atk
+	# лежит/ползёт: вся модель заваливается вперёд вокруг ступней (поворот −X = лицом вниз к −Z)
+	var down := 0.0
+	if anim in ["dying", "death"]:
+		down = 1.35                                            # споткнулся и упал
+	elif _walk_anim.begins_with("crawl"):
+		down = 1.15                                            # ползёт на животе
+	var hold: Node3D = _tchar.get_parent()
+	hold.rotation.x = lerpf(hold.rotation.x, -down, minf(delta * 8.0, 1.0))
+	var fl: Color = _overlay.albedo_color if _overlay else Color(0, 0, 0, 0)
+	_tchar.flash(fl.a * (0.45 if fl.r > 0.9 and fl.g > 0.9 else 0.3), Color(fl.r, fl.g, fl.b))   # ИЗМЕНЕНО: на 3D-модели вспышка заметнее — приглушаем
+
+
+func _toy_tick(delta: float) -> void:
+	if _tchar:
+		_tchar_tick(delta)
+		return
+	var p := global_position
+	var moved := Vector2(p.x - _toy_prev.x, p.z - _toy_prev.z).length()
+	_toy_prev = p
+	_toy_phase += moved * 2.4                                  # ~0.4 м на кадр — как шаг человека
+	if flying:
+		_toy_phase += delta * 9.0                              # крылья машут всегда
+	_toy.set_instance_shader_parameter("frame", float(int(_toy_phase) % 4))
+	var anim := String(_anim.current_animation) if _anim else ""
+	var sx := 1.0
+	var target_sy := 1.0
+	if _dead:
+		_toy_dead_t += delta
+		target_sy = 0.3                                        # лёг
+		if _toy_dead_t > CORPSE_TIME * 0.6:
+			_toy.set_instance_shader_parameter("fade", clampf(1.0 - (_toy_dead_t - CORPSE_TIME * 0.6) / 1.2, 0.0, 1.0))
+	elif anim in ["dying", "death"]:
+		target_sy = 0.32                                       # споткнулся и упал
+	elif _walk_anim.begins_with("crawl"):
+		target_sy = 0.55                                       # ползёт — низкий
+	elif anim in ["attack", "bite"] and _anim.current_animation_length > 0.0:
+		var k := sin(PI * clampf(_anim.current_animation_position / _anim.current_animation_length, 0.0, 1.0))
+		sx = 1.0 + 0.14 * k                                    # бросок: шире и ниже
+		target_sy = 1.0 - 0.12 * k
+	if _flinch_t > 0.0:
+		target_sy *= 0.92
+	_toy_sy = lerpf(_toy_sy, target_sy, minf(delta * 10.0, 1.0))
+	_toy.scale = Vector3(sx / _toy_wide, _toy_sy, 1.0 / _toy_wide)
+	# вспышка попадания — из старого «наложения» модели (его анимирует take_damage); «раздутый» — кислотно-зелёный
+	var fl: Color = _overlay.albedo_color if _overlay else Color(0, 0, 0, 0)
+	if fl.r > 0.9 and fl.g > 0.9 and fl.b > 0.9:
+		fl.a *= 0.55                                           # белая вспышка попадания на картинке ярче — приглушаем
+	else:
+		fl.a = minf(fl.a * 1.8, 0.5)                           # оттенок вида (вылазка: бомбер, токсик, боссы) — наоборот, заметнее
+	if kind == "trebuchet" and fl.a < 0.18:
+		fl = Color(0.55, 0.95, 0.3, 0.22)
+	_toy.set_instance_shader_parameter("flash", fl)
+
+
+# ИЗМЕНЕНО 27.12.2026, 18:20 (Никита: «раны, отсутствие органов на животе, кусали»; картинки — ЗАДАНИЕ 11 ChatGPT).
+# РАНЫ НА ЗОМБИ. Каждому при появлении — 0, 1 или 2 случайные раны: дыра в животе, укус, царапины, швы,
+#   торчащая кость, ожог, бинт. Рана — маленькая плоская картинка, «пришитая» к кости скелета (BoneAttachment3D):
+#   зомби идёт, качается, падает — рана двигается вместе с телом.
+#   Почему не настоящая наклейка (Decal): в нашем режиме графики (Compatibility, для слабых телефонов) их нет.
+#   Цена: одна плоскость = одна команда рисования. Поэтому ран не больше 2, а у трети зомби их нет вовсе.
+# Места: [кость, сдвиг от кости В СМ СКЕЛЕТА (скелет Mixamo в сантиметрах), размер, какие раны сюда подходят]
+#   У кости Mixamo ось +Z смотрит вперёд (из живота), +Y — вверх по телу.
+const WOUND_SPOTS := [
+	["mixamorig_Spine", Vector3(0, 2, 22), 40.0, ["belly", "stitches", "burn", "bite"]],
+	["mixamorig_Spine2", Vector3(-8, 4, 21), 30.0, ["bite", "scratch", "stitches", "bandage", "burn"]],
+	["mixamorig_LeftArm", Vector3(0, 14, 9), 22.0, ["bite", "bandage", "bone", "scratch"]],
+	["mixamorig_RightArm", Vector3(0, 14, 9), 22.0, ["bite", "bandage", "bone", "scratch"]],
+	["mixamorig_LeftUpLeg", Vector3(0, 18, 13), 26.0, ["scratch", "bite", "bandage", "bone"]],
+]
+static var _wound_mats := {}
+
+
+func _add_wounds() -> void:
+	if _skel == null:
+		return
+	var n := 0
+	var roll := randf()
+	if roll < 0.45:
+		n = 1
+	elif roll < 0.68:
+		n = 2
+	var spots := WOUND_SPOTS.duplicate()
+	spots.shuffle()
+	for i in n:
+		var spot: Array = spots[i]
+		if _skel.find_bone(spot[0]) < 0:
+			continue
+		var att := BoneAttachment3D.new()
+		att.bone_name = spot[0]
+		_skel.add_child(att)
+		var kinds: Array = spot[3]
+		var wound: String = kinds[randi() % kinds.size()]
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2.ONE * spot[2] * randf_range(0.85, 1.15)
+		q.mesh = qm
+		q.material_override = _wound_mat(wound)
+		q.position = spot[1]
+		q.rotation.z = randf_range(-0.6, 0.6)          # каждая рана повёрнута по-своему
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		att.add_child(q)
+
+
+# Материал раны — общий для всех зомби (один на картинку): картинка с прозрачностью, без бликов
+static func _wound_mat(wound: String) -> StandardMaterial3D:
+	if _wound_mats.has(wound):
+		return _wound_mats[wound]
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/textures/wounds/wound_%s.png" % wound)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.4
+	m.roughness = 0.8
+	_wound_mats[wound] = m
+	return m
+
+
+# ИЗМЕНЕНО 23.12, 18:45 (Mixamo, Никита: «расставь все анимации»): сколько ещё секунд длится «появление» (встаёт / кричит)
 var _walk_anim := ""         # какой анимацией идёт: walk, run, crawl или crawl_run
 var _parts := {}                # имя части → узел (Leg_L, Arm_R, Wing_L…)
 var _meshes: Array[MeshInstance3D] = []
@@ -196,13 +416,40 @@ func _ready() -> void:
 
 # Загружаем модель и находим части по именам. Каждой части даём общий overlay-материал:
 # он рисуется ПОВЕРХ обычного (material_overlay), поэтому можно «подсветить» всего врага сразу.
+# ИЗМЕНЕНО 28.12.2026: подписи кубов-заглушек (Style.PLACEHOLDER) — кто это будет в готовой игре
+const CUBE_NAMES := {"orc": "Заражённый\n(медленный)", "goblin": "Бегун", "cyclops": "Громила\n(кидает камни)",
+	"golem": "Зомби-солдат\nв броне", "catapult": "Плевун", "trebuchet": "Раздутый\n(лопается кислотой)", "harpy": "Летун"}
+const CUBE_COLORS := {"orc": Color(0.45, 0.55, 0.35), "goblin": Color(0.75, 0.7, 0.3), "cyclops": Color(0.55, 0.35, 0.3),
+	"golem": Color(0.3, 0.35, 0.3), "catapult": Color(0.4, 0.7, 0.25), "trebuchet": Color(0.55, 0.8, 0.3), "harpy": Color(0.5, 0.4, 0.6)}
+var cube_name := ""        # подпись извне (вылазка ставит свою: «Щитовик», «БОСС: Химик»…)
+var cube_color := Color(0, 0, 0, 0)
+
+
+func _build_cube() -> void:
+	_model = Node3D.new()
+	add_child(_model)
+	var h: float = float(SKIN[kind].h) if SKIN.has(kind) else float(_type.height)
+	var w: float = h * 0.36 * (float(SKIN[kind].wide) if SKIN.has(kind) else 1.0)
+	var col: Color = cube_color if cube_color.a > 0.0 else CUBE_COLORS.get(kind, Color(0.5, 0.5, 0.5))
+	_model.add_child(Style.cube(h, w, col, cube_name if cube_name != "" else CUBE_NAMES.get(kind, kind)))
+
+
+# ИЗМЕНЕНО 28.12.2026, 21:15: кубы или модели? В бою решает Style.PLACEHOLDER_BATTLE. Вылазка (raid_zombie.gd наследует
+#   этот файл) переопределяет функцию и смотрит на общий Style.PLACEHOLDER — так бой и вылазку можно включать по отдельности.
+func _use_cube() -> bool:
+	return Style.PLACEHOLDER_BATTLE
+
 func _build_body() -> void:
-	if SKIN.has(kind):
+	if _use_cube():
+		_build_cube()
+	elif SKIN.has(kind):
 		_build_skinned()
 	else:
 		_model = MODELS[kind].instantiate()
 		_model.scale = Vector3.ONE * _type.scale
 		add_child(_model)
+		if kind == "harpy":
+			_toy_build({"wide": 1.0})          # ИЗМЕНЕНО 27.12.2026: летун — тоже картинка (машет крыльями)
 	_overlay = StandardMaterial3D.new()
 	_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -236,6 +483,8 @@ func _build_skinned() -> void:
 		if _anim.has_animation(anim_name):
 			_anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
 	_strip_root_motion(_anim)   # ИЗМЕНЕНО (23.12 18:20): убираем «отскок назад» в конце каждого цикла шага
+	# ИЗМЕНЕНО 28.12.2026: анимацию двигаем сами (см. _process) — дальние зомби обновляются реже
+	_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	# оттенок: копия материала с другим цветом, общая для всех зомби этого вида
 	for node in body.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
@@ -257,6 +506,8 @@ func _build_skinned() -> void:
 	var blob_d: float = cfg.h * 0.42 * cfg.wide
 	add_child(BlobShadow.make(Vector2(blob_d, blob_d), 0.55))
 	_walk_anim = cfg.walk
+	if not _toy_build(cfg):           # ИЗМЕНЕНО 27.12.2026: игрушечный зомби-картинка (раны уже нарисованы на кадрах)
+		_add_wounds()                 # раны на костях — только для старой модели (ЗАДАНИЕ 11)
 	_skinned_variant()
 	_play(_walk_anim)
 	_anim.seek(randf() * 1.5, true)   # все идут не в ногу — иначе толпа шагает как строй
@@ -289,13 +540,11 @@ func _skinned_variant() -> void:
 				_habit = "crawl"
 			elif roll < 0.38:
 				_habit = "shamble"
-			elif roll < 0.55:
-				_habit = "stumble"
+			# ИЗМЕНЕНО 29.12.2026 (Никита: «зомби, если по ним никто не стреляет, почему-то падают»): это была привычка
+			#   «спотыкающийся» — раз в 3–9 с падал с анимацией смерти и вставал, выглядело как смерть без причины. Убрана.
 		"goblin":
 			if roll < 0.15:
 				_habit = "crawl"
-			elif roll < 0.30:
-				_habit = "stumble"
 		"cyclops", "golem":
 			if roll < 0.30:
 				_habit = "shamble"
@@ -359,8 +608,49 @@ func _part(part_name: String) -> Node3D:
 	return _parts.get(part_name)
 
 
+# ИЗМЕНЕНО 28.12.2026 (Никита: «зависоны — делай пункт 3»): ЭКОНОМИЯ НА АНИМАЦИИ ДАЛЬНИХ ЗОМБИ.
+#   Самое дорогое у зомби Mixamo для процессора — каждый кадр считать позу скелета (~50 костей) и пересчитать
+#   под неё сетку. Близкий зомби крупный — ему нужны все кадры. Дальний мелкий — глаз не отличит 60 и 15 поз
+#   в секунду. Поэтому AnimationPlayer переведён в «ручной» режим, и раз в кадр мы решаем, пора ли его двигать:
+#     ближе 36 м от камеры (у стены, где они бьют) — каждый кадр;  36–48 м — 30 раз в секунду;
+#     дальше 48 м (дальняя половина поля) — 15 раз в секунду;  (камера боя висит на высоте 27 м: до стены ~30 м, до края поля ~57 м)
+#     за краем экрана — 5 раз в секунду (его не видно, но позу держим живой).
+#   Время не теряется: копим delta и отдаём всё накопленное сразу (advance) — шаги не замедляются.
+#   Расстояние меряем не каждый кадр, а раз в 0.3 с (это тоже экономия).
+var _anim_acc := 0.0
+var _anim_step := 0.0
+var _anim_check := 0.0
+
+func _process(delta: float) -> void:
+	if _anim == null:
+		return
+	_anim_acc += delta
+	_anim_check -= delta
+	if _anim_check <= 0.0:
+		_anim_check = 0.3 + randf() * 0.1            # разносим проверки разных зомби по времени
+		var cam := get_viewport().get_camera_3d()
+		if cam == null:
+			_anim_step = 0.0
+		elif not cam.is_position_in_frustum(global_position + Vector3(0, 1.0, 0)):
+			_anim_step = 0.2
+		else:
+			var d := cam.global_position.distance_to(global_position)
+			_anim_step = 0.0 if d < 36.0 else (1.0 / 30.0 if d < 48.0 else 1.0 / 15.0)
+	if _anim_acc >= _anim_step:
+		_anim.advance(_anim_acc)
+		_anim_acc = 0.0
+
+
 func _physics_process(delta: float) -> void:
 	_time += delta
+	if _toy or _tchar:   # ИЗМЕНЕНО 27.12.2026, 23:59: и 3D-игрушка
+		_toy_tick(delta)          # ИЗМЕНЕНО 27.12.2026: кадр шага и «пружинка» игрушечного зомби
+	if _use_cube() and _model and not flying and not _dead:
+		# куб «шагает»: подпрыгивает на каждом шаге и покачивается — видно, что идёт, а не скользит
+		var cb := _model.get_node_or_null("Cube") as Node3D
+		if cb:
+			cb.position.y = absf(sin(_time * 7.0 * clampf(speed, 0.6, 3.0) / 1.5)) * 0.12
+			cb.rotation.z = sin(_time * 3.5) * 0.07
 	if _dead:
 		if flying and hp > 0.0:
 			_animate_wings()   # улетающая гарпия продолжает махать крыльями
@@ -426,6 +716,7 @@ func _physics_process(delta: float) -> void:
 			_stumble_fall()
 			return
 	if not _at_gate:
+		var p0 := position             # ИЗМЕНЕНО 29.12.2026: где стоял до шага (см. _walk_heading)
 		# Летающим снег не мешает; наземные в снегу идут медленнее
 		sticky_t = maxf(sticky_t - delta, 0.0)
 		var sticky_k := 0.6 if sticky_t > 0.0 else 1.0   # ИЗМЕНЕНО 24.12, 01:20: липкий напалм держит за ноги
@@ -444,6 +735,12 @@ func _physics_process(delta: float) -> void:
 			if bside != 0.0:
 				side += bside
 				move *= 0.55                 # обходя, вперёд идёт медленнее
+			# ИЗМЕНЕНО 27.12.2026, 15:25 (Никита: «их заносит в стороны, потом поправляются — видно, что нездоровые»):
+			#   ЗАНОС. Раз в 2–5 с медленного зомби «ведёт» вбок на 0.6–1.3 с (заплетаются ноги), тело кренится туда же,
+			#   потом он выправляется. Бегуны (goblin) не заносятся — они бегут ровно, по-человечески.
+			if kind != "goblin":
+				side += _lurch_step(move, delta)
+			side += _unstick_step(move, delta)   # ИЗМЕНЕНО 29.12.2026: «сторож» от застревания (см. _unstick_step)
 			# ИЗМЕНЕНО 26.12.2026, 13:25: шаг вбок сглажен (lerpf помнит прошлый кадр) — зомби сворачивает плавно, а не дёргается влево-вправо
 			_side_v = lerpf(_side_v, clampf(side, -move * 1.6 - 0.004, move * 1.6 + 0.004), 0.12)
 			side = _side_v
@@ -461,7 +758,7 @@ func _physics_process(delta: float) -> void:
 		if target_x != null:
 			position.x = move_toward(position.x, target_x, move * 0.6)   # расходимся от пещеры
 		if not flying:
-			_face_move(move, side, delta)   # ИЗМЕНЕНО 05:35: тело поворачивается туда, куда идёт (виден обход)
+			_walk_heading(p0, delta)        # ИЗМЕНЕНО 29.12.2026: идёт только туда, куда повёрнут (без скольжения боком)
 			_animate_walk(maxf(move, absf(side)))   # ИЗМЕНЕНО 22.12: передаём пройденное за кадр расстояние
 		if kind == "harpy":
 			_harpy_fly(delta)
@@ -506,12 +803,25 @@ const FLINCH := 0.28                 # секунд длится вздраги�
 const FIELD_HALF_X := 11.5   # ИЗМЕНЕНО 25.12, 00:20: стена шире полосы дороги — зомби подходят к ней по всей ширине (было 9)
 const LOOK_AHEAD := 2.2       # м: насколько заранее замечаем того, кто впереди (подобрано тестом: 1.2 — вставали в очередь)
 
+# ОПТИМИЗАЦИЯ (ИЗМЕНЕНО 27.12.2026, 15:20 — толпа стала в 1.5 раза больше): список врагов берём у дерева сцены
+#   ОДИН раз за кадр физики и делим на всех. Раньше каждый зомби сам собирал список (N зомби × N = N² работы
+#   на сборку списков); теперь сборка одна, а N² осталось только на сами проверки соседей.
+static var _list_frame := -1
+static var _list: Array = []
+func _enemies_now() -> Array:
+	var f := Engine.get_physics_frames()
+	if f != _list_frame:
+		_list_frame = f
+		_list = get_tree().get_nodes_in_group("enemies")
+	return _list
+
+
 func _avoid(move: float) -> Vector2:
 	var my_r: float = BODY_R.get(kind, 0.6)
 	var slow := 1.0
 	var side := 0.0
-	for other in get_tree().get_nodes_in_group("enemies"):
-		if other == self or other.get("flying") or other.get("_dead"):
+	for other in _enemies_now():
+		if other == self or not is_instance_valid(other) or other.get("flying") or other.get("_dead"):
 			continue
 		var o := other as Node3D
 		var dx := position.x - o.position.x
@@ -553,6 +863,45 @@ func _clamp_x(v: float) -> float:
 #   дёргался бы влево-вправо каждый кадр.
 var _block_dir := 0.0
 var _block_t := 0.0
+# ИЗМЕНЕНО 29.12.2026 (Никита: «зомби нет, где-то остаются, не могу убить»). СТОРОЖ ОТ ЗАСТРЕВАНИЯ.
+#   Что было: зомби упирался в вагонетку, камень или угол дома так, что обход (steer) считал путь свободным,
+#   а выталкивание (push) отодвигало его назад ровно на длину шага. Шаг вперёд + толчок назад = 0 — он стоял вечно.
+#   Сторож не ищет причину, а смотрит на РЕЗУЛЬТАТ: каждые 1.5 с — сдвинулся ли зомби хотя бы на четверть того,
+#   что должен был пройти. Нет → 1.2 с идёт вбок (в сторону центра поля). Не помогло 3 раза подряд → перешагивает.
+var _stuck_t := 0.0                  # сколько секунд копим замер
+var _stuck_p := Vector2.ZERO         # где был в начале замера
+var _stuck_go := 0.0                 # сколько он должен был пройти за замер
+var _stuck_n := 0                    # сколько раз подряд застрял
+var _unstick_side := 0.0             # куда сейчас идёт вбок (−1 влево, +1 вправо)
+var _unstick_t := 0.0                # сколько ещё секунд идёт вбок
+
+
+# Возвращает шаг вбок за этот кадр. move — сколько он хочет пройти вперёд за кадр.
+func _unstick_step(move: float, delta: float) -> float:
+	var here := Vector2(position.x, position.z)
+	_stuck_t += delta
+	_stuck_go += speed * delta
+	if _stuck_t >= 1.5:
+		if here.distance_to(_stuck_p) < _stuck_go * 0.25 and _flinch_t <= 0.0:
+			_stuck_n += 1
+			# вбок — к центру поля (там свободнее); у самого центра — в случайную сторону
+			_unstick_side = -signf(position.x) if absf(position.x) > 1.0 else (1.0 if randf() < 0.5 else -1.0)
+			if _stuck_n >= 2:
+				_unstick_side = -_unstick_side     # уже пробовал эту сторону — теперь другая
+			_unstick_t = 1.2
+			if _stuck_n >= 3:                   # совсем застрял: перешагнуть (на 1 м вбок и 0.8 м вперёд)
+				position.x += _unstick_side * 1.0
+				position.z += 0.8
+				_stuck_n = 0
+		else:
+			_stuck_n = 0
+		_stuck_t = 0.0
+		_stuck_go = 0.0
+		_stuck_p = here
+	if _unstick_t > 0.0:
+		_unstick_t -= delta
+		return _unstick_side * maxf(move, speed * delta) * 1.5
+	return 0.0
 var _side_v := 0.0                   # сглаженный шаг вбок за кадр
 var _flinch_t := 0.0                 # сколько ещё секунд зомби стоит, дёрнувшись от попадания
 var _flinch_cd := 0.0                # пауза до следующего такого «вздрагивания»
@@ -595,7 +944,7 @@ func _blockers_push() -> void:
 #   Высоту берём у предмета (Blockers.height), поэтому ноги стоят на железе, а не в воздухе.
 #   Громила и бронированный не лезут: бочку сшибают, машину обходят. Ползун и раздутый — только обходят.
 # ===============================================================
-const CLIMB_CHANCE := {"goblin": 0.85, "orc": 0.6, "catapult": 0.5}
+const CLIMB_CHANCE := {"goblin": 0.9, "orc": 0.8, "catapult": 0.7}   # ИЗМЕНЕНО 26.12.2026, 19:45: лезут чаще (Никита не видел)
 const GRAVITY := 11.0
 var _climb := {}                      # что сейчас делает: {phase, t, T, z0, z1, y0, y1, vy, …}; пусто — обычная ходьба
 var _climb_b := {}                    # предмет, на который решил лезть
@@ -607,7 +956,7 @@ func _climb_look() -> void:
 		return
 	var p := Vector2(position.x, position.z)
 	if _climb_b.is_empty():
-		var b := Blockers.ahead(p, 2.8)
+		var b := Blockers.ahead(p, 5.0, 0.45)            # ИЗМЕНЕНО 26.12.2026, 19:40: решает раньше и «шире» — до того, как начал обходить
 		if b.is_empty() or b.climb.is_empty() or _climb_no.has(b.c):
 			return
 		var yes: bool = b.climb.kind == "barrel" if crusher else (b.users < b.climb.max and randf() < CLIMB_CHANCE[kind])
@@ -618,11 +967,15 @@ func _climb_look() -> void:
 		b.users += 1
 		return
 	# уже решил: идёт прямо; толкнули в сторону и предмета впереди больше нет — передумал
-	var now := Blockers.ahead(p, 3.2)
+	var now := Blockers.ahead(p, 5.5, 0.45)
 	if now.is_empty() or not is_same(now, _climb_b):
 		_climb_release()
 		return
-	var near := Blockers.ahead(p, 0.5 if not crusher else BODY_R[kind])
+	# решил лезть — плавно выходит на середину предмета, чтобы упереться в него, а не пройти по краю
+	var lane: float = clampf(position.x, _climb_b.c.x - _climb_b.half.x * 0.5, _climb_b.c.x + _climb_b.half.x * 0.5)
+	position.x = move_toward(position.x, lane, 1.2 * get_process_delta_time())
+	p = Vector2(position.x, position.z)
+	var near := Blockers.ahead(p, 0.5 if not crusher else BODY_R[kind], 0.2)
 	if near.is_empty() or not is_same(near, _climb_b):
 		return
 	if crusher:
@@ -763,6 +1116,30 @@ func _climb_fall() -> void:
 
 # Повернуть тело в сторону движения (плавно). Прямо к стене — 0; шаг вбок — поворот на угол обхода.
 # Ry(a) переводит «вперёд» (+Z) в (sin a, 0, cos a) → угол = atan2(вбок, вперёд).
+# ИДЁТ ТУДА, КУДА СМОТРИТ (ИЗМЕНЕНО 29.12.2026, новая функция; Никита: «чтобы зомби не ходили наискосок без анимации:
+#   если поворачивают в какую-то сторону — идут только туда»).
+#   Что было: вперёд зомби шёл шагами, а вбок его просто СДВИГАЛО (к своей точке у стены, в обход соседа или машины) —
+#   тело смотрело прямо, а ехало боком, как на коньках. Поворот тела шёл отдельно и не успевал.
+#   Как сейчас: все желания за кадр (вперёд, вбок, к своей точке) складываем в одну стрелку «куда хочу».
+#   Тело (_heading) поворачивается к ней не мгновенно, а не быстрее TURN_SPEED. И шаг делаем ВДОЛЬ ТЕЛА —
+#   той же длины, что хотел пройти. Хочешь свернуть — сначала повернись, потом иди. Ноги и путь совпадают.
+#   p0 — где зомби стоял в начале кадра.
+const TURN_SPEED := 3.0              # радиан в секунду: на разворот на 45° уходит ~0.25 с
+var _heading := 0.0                  # куда смотрит тело (0 — прямо к стене, + — вправо)
+
+func _walk_heading(p0: Vector3, delta: float) -> void:
+	var want := Vector2(position.x - p0.x, position.z - p0.z)    # куда сдвинуло всё вместе за этот кадр
+	var dist := want.length()
+	if dist < 0.00001:
+		return
+	var goal := clampf(atan2(want.x, maxf(want.y, 0.0001)), -1.2, 1.2)   # назад не ходят: не больше ~70° вбок
+	_heading = move_toward(_heading, goal, TURN_SPEED * delta)
+	position.x = _clamp_x(p0.x + sin(_heading) * dist)                  # шаг — вдоль тела
+	position.z = p0.z + cos(_heading) * dist
+	_blockers_push()                   # шаг вдоль тела мог задеть машину — вытолкнуть, как обычно
+	_model.rotation.y = _heading
+
+
 func _face_move(forward: float, side: float, delta: float) -> void:
 	var want := atan2(side, maxf(forward, 0.0001)) if absf(side) > 0.0005 else 0.0
 	want = clampf(want, -1.2, 1.2)
@@ -786,7 +1163,7 @@ const STYLE := {
 	"goblin":  [0.85, 0.9, 0.10, 0.18, 0.05],   # мелкий, суетливый, бежит согнувшись
 	"orc":     [0.65, 0.7, 0.12, 0.12, 0.07],   # широкий агрессивный шаг
 	"cyclops": [0.50, 0.45, 0.22, 0.06, 0.20],  # ИЗМЕНЕНО 03:30: тяжёлый — сильно переваливается
-	"golem":   [0.55, 0.40, 0.06, 0.06, 0.04],   # ИЗМЕНЕНО 23.12, 01:50 (Last Wall): бронированный ОМОНовец — тяжёлый, но человеческий шаг
+	"golem":   [0.55, 0.40, 0.06, 0.06, 0.04],   # ИЗМЕНЕНО 23.12, 01:50 (Last Wall): бронированный боец — тяжёлый, но человеческий шаг
 	"catapult":  [0.60, 0.55, 0.08, 0.10, 0.10],   # плевун — шатается
 	"trebuchet": [0.40, 0.30, 0.14, 0.02, 0.22],   # раздутый — короткие шаги, сильно переваливается с боку на бок  # ИЗМЕНЕНО 03:50 (Никита: «камни так не переваливаются, он бы свалился»): почти без качки — тяжёлые ровные шаги, земля под ним «вздрагивает»
 }
@@ -810,7 +1187,7 @@ func _animate_walk(move: float) -> void:
 		#   Качаем держатель _model: наклон вбок = синус от пройденного пути — в такт шагам.
 		if _habit == "shamble":
 			_shamble_phase += move * 2.2
-			_model.rotation.z = sin(_shamble_phase) * 0.12
+			_model.rotation.z = sin(_shamble_phase) * 0.12 + _lurch_roll   # + крен заноса (27.12.2026)
 			_model.rotation.x = 0.12
 		return
 	# ИЗМЕНЕНО 23.12, 01:50 (Last Wall): плевун и раздутый ходят ногами, как все (раньше машины тут выходили)
@@ -827,7 +1204,7 @@ func _animate_walk(move: float) -> void:
 	# наклон вперёд (к стене — враг идёт по +Z) + лёгкий «кивок» на каждом шаге
 	_model.rotation.x = st[3] + absf(swing) * 0.04
 	# переваливание с ноги на ногу
-	_model.rotation.z = swing * st[4]
+	_model.rotation.z = swing * st[4] + _lurch_roll   # + крен заноса (27.12.2026)
 	# ИЗМЕНЕНО 03:30: тяжёлые (циклоп, голем) ещё и смещают вес тела на опорную ногу
 	# (тело уходит вбок) и «проседают» при каждом шаге — видно, что им тяжело идти.
 	if kind == "cyclops":
@@ -1039,7 +1416,7 @@ func _try_spit() -> void:
 	for hero in get_tree().get_nodes_in_group("heroes"):
 		var hero_3d := hero as Node3D
 		if global_position.distance_to(hero_3d.global_position) < SPIT_RANGE and randf() < SPIT_CHANCE:
-			Effects.shot(world, global_position + Vector3(0, 0.8, 0), hero_3d, SPIT_DAMAGE, Color(0.5, 1.0, 0.2), 7.0, 0.12)
+			Effects.acid_spit(world, global_position + Vector3(0, 1.4, 0), hero_3d, SPIT_DAMAGE)   # ИЗМЕНЕНО 29.12.2026: струя слизи, а не шарик
 			return
 
 
@@ -1166,11 +1543,128 @@ const SOURCE_COLORS := {
 	"spikes": Color(0.75, 0.75, 0.75),       # шипы стены — серый
 }
 
+static var KILLED_BY := {}   # источник урона → сколько добил (сбрасывается в начале боя)
+
+# ЗАНОС (ИЗМЕНЕНО 27.12.2026): _lurch_wait — сколько ещё идёт ровно; _lurch_left — сколько ещё «ведёт»; _lurch_dir — куда (−1/+1).
+#   Возвращает сдвиг вбок за этот кадр. Крен тела — плавно к ±0.22 рад, пока заносит, и обратно к 0.
+var _lurch_wait := randf_range(1.0, 5.0)
+var _lurch_left := 0.0
+var _lurch_dir := 1.0
+var _lurch_roll := 0.0
+func _lurch_step(move: float, delta: float) -> float:
+	if _lurch_left > 0.0:
+		_lurch_left -= delta
+	else:
+		_lurch_wait -= delta
+		if _lurch_wait <= 0.0:
+			_lurch_wait = randf_range(2.0, 5.0)
+			_lurch_left = randf_range(0.6, 1.3)
+			_lurch_dir = -1.0 if randf() < 0.5 else 1.0
+	var on := _lurch_left > 0.0
+	_lurch_roll = lerpf(_lurch_roll, (-0.22 * _lurch_dir) if on else 0.0, minf(1.0, delta * 4.0))
+	# сам крен применяет _animate_walk (прибавляет _lurch_roll к своему покачиванию)
+	return _lurch_dir * move * 0.9 if on else 0.0
+
+
+# ===============================================================
+# БРОНЯ — ЩИТКИ (ИЗМЕНЕНО 29.12.2026, новый блок; Никита: «броня — маленький щиток над зомби, разбивается с анимацией,
+#   со звуком "тынь", падает и исчезает; щитков столько, сколько брони — 2, 3, 4, 5; бронированные идут медленнее»).
+#   Как работает: у зомби N щитков (armor_plates). Каждый держит ARMOR_PLATE_SHARE его здоровья. Урон сначала бьёт
+#   ПОСЛЕДНИЙ щиток в ряду; кончился — щиток трескается → разлетается двумя половинками, звон, искры; остаток урона
+#   идёт дальше (в следующий щиток, а когда щитков нет — в здоровье).
+#   Чем броню бить: пушка, гаусс, взрывы — как обычно; пулемёт, огнемёт, Тесла, огонь — вполсилы (мелочь по металлу).
+#   Скорость: −6 % за каждый щиток (5 щитков = −30 %).
+# ===============================================================
+const ARMOR_PLATE_SHARE := 0.25
+const ARMOR_SLOW_PER_PLATE := 0.06
+const ARMOR_WEAK := ["gun:gatling", "gun:flamer", "gun:tesla", "fire"]   # по броне — вполсилы
+var armor_plates := 0                 # сколько щитков осталось
+var _plate_hp := 0.0                  # прочность текущего (последнего) щитка
+var _plate_max := 0.0
+var _plate_tier := 1                  # вид щитка: 1 — сталь, 2 — тёмная сталь, 3 — золотистая (самые крепкие)
+var _plate_sprites: Array = []        # картинки щитков над головой (слева направо)
+
+# Надеть броню: n щитков (1…5). Зовёт game.gd при появлении зомби.
+func set_armor(n: int) -> void:
+	armor_plates = clampi(n, 0, 5)
+	if armor_plates == 0:
+		return
+	_plate_tier = 1 if armor_plates <= 2 else (2 if armor_plates <= 4 else 3)
+	_plate_max = max_hp * ARMOR_PLATE_SHARE
+	_plate_hp = _plate_max
+	speed *= 1.0 - ARMOR_SLOW_PER_PLATE * armor_plates
+	var top: float = _type.height * _type.scale + (0.75 if _type.bar else 0.45)   # над полоской HP, если она есть
+	if _habit == "crawl":
+		top = 1.4                                  # ползун низкий — щитки над ним, а не в воздухе
+	for i in armor_plates:
+		var sp := Sprite3D.new()
+		sp.texture = load("res://assets/ui/armor/shield_%d.png" % _plate_tier)
+		sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sp.pixel_size = 0.0034                     # 128 px ≈ 0.43 м
+		sp.no_depth_test = true
+		sp.render_priority = 11
+		sp.position = Vector3((i - (armor_plates - 1) * 0.5) * 0.4, top, 0)
+		add_child(sp)
+		_plate_sprites.append(sp)
+
+
+# Урон по броне. Возвращает, сколько урона прошло дальше, в здоровье.
+func _armor_absorb(amount: float, source: String) -> float:
+	var weak := source in ARMOR_WEAK
+	var left := amount
+	while left > 0.0 and armor_plates > 0:
+		var hit := left * (0.5 if weak else 1.0)        # сколько этот удар снимает с щитка
+		if hit < _plate_hp:
+			_plate_hp -= hit
+			if _plate_hp < _plate_max * 0.5:            # половина прочности — щиток треснул
+				var sp: Sprite3D = _plate_sprites[armor_plates - 1]
+				sp.texture = load("res://assets/ui/armor/shield_%d_cracked.png" % _plate_tier)
+			Effects.burst(world, global_position + Vector3(0, _type.height * _type.scale, 0), Color(0.85, 0.85, 0.8), 3)
+			return 0.0
+		left -= _plate_hp / (0.5 if weak else 1.0)      # щиток кончился — остаток урона идёт дальше
+		_break_plate()
+	return left
+
+
+# Последний щиток разбит: две половинки разлетаются в стороны, крутятся, падают и тают; искры и «тынь».
+func _break_plate() -> void:
+	armor_plates -= 1
+	var sp: Sprite3D = _plate_sprites.pop_back()
+	var pos := sp.global_position
+	sp.queue_free()
+	Effects.play_sound("armor_break")
+	Effects.burst(world, pos, Color(1.0, 0.9, 0.6), 10)
+	for side in 2:
+		var half := Sprite3D.new()
+		half.texture = load("res://assets/ui/armor/shield_%d_half%d.png" % [_plate_tier, side])
+		half.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		half.pixel_size = 0.0034
+		half.no_depth_test = true
+		half.render_priority = 11
+		world.add_child(half)
+		half.global_position = pos
+		var dir := -1.0 if side == 0 else 1.0
+		var tw := half.create_tween().set_parallel(true)
+		tw.tween_property(half, "global_position", pos + Vector3(dir * 0.6, 0.3, 0), 0.18).set_ease(Tween.EASE_OUT)
+		tw.tween_property(half, "rotation:z", dir * -1.6, 0.6)
+		tw.chain().tween_property(half, "global_position:y", pos.y - 2.0, 0.42).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		tw.parallel().tween_property(half, "modulate:a", 0.0, 0.42)
+		tw.chain().tween_callback(half.queue_free)
+	if armor_plates > 0:
+		_plate_hp = _plate_max
+	speed /= 1.0 - ARMOR_SLOW_PER_PLATE * (armor_plates + 1)   # без щитка — чуть легче идти
+	speed *= 1.0 - ARMOR_SLOW_PER_PLATE * armor_plates
+
+
 func take_damage(amount: float, source: String = "") -> void:
 	if _dead:
 		return
 	if source.begins_with("gun") and _shock_timer > 0.0:   # ИЗМЕНЕНО 05:50: теперь «gun:<башня>»
 		amount *= 1.25
+	if armor_plates > 0:                                    # ИЗМЕНЕНО 29.12.2026: сначала броня
+		amount = _armor_absorb(amount, source)
+		if amount <= 0.0:
+			return
 	hp -= amount
 	# ИЗМЕНЕНО 05:50: цвет цифры — по тому, КТО попал (своя краска у каждой башни, как акцент башни
 	# в задании ChatGPT). Горение — мелкие оранжевые цифры (тикает часто).
@@ -1184,6 +1678,9 @@ func take_damage(amount: float, source: String = "") -> void:
 	create_tween().tween_property(_overlay, "albedo_color", _current_color(), 0.15)
 	_update_hp_bar()
 	if hp <= 0.0:
+		# ИЗМЕНЕНО 27.12.2026 (Никита: «монстры иногда умирают сами по себе»): запоминаем, ЧТО добило —
+		#   статистика по источникам смерти за бой (KILLED_BY), чтобы найти «невидимый» урон.
+		KILLED_BY[source] = KILLED_BY.get(source, 0) + 1
 		_die()
 		return
 	# ИЗМЕНЕНО 26.12.2026, 13:25: вздрагивает от заметного попадания (от 6 % здоровья) не чаще раза в 1.6 с, иначе пулемёт держал бы его на месте.
@@ -1213,6 +1710,13 @@ func _die() -> void:
 	if not flying and kind in ["goblin", "orc", "cyclops", "catapult"] and randf() < 0.5:
 		_gib()
 		return
+	# ИЗМЕНЕНО 27.12.2026, 23:45 (Никита: «зомби очень долго пропадают — пусть сразу пропадают, и в бою, и в вылазках»):
+	#   больше никаких трупов, которые 4 секунды лежат и уходят под землю. Убит → короткий «хлоп» (0.15 с)
+	#   и исчезает. Плюс это ускоряет бой: мёртвые не висят в сцене и не рисуются (было до 40 тел сразу).
+	if kind == "trebuchet":
+		_acid_pop()
+	_vanish()
+	return
 	if _anim:
 		# ИЗМЕНЕНО 23.12, 18:30 (Mixamo): смерть — записанное падение актёра (death или dying, случайно)
 		if kind == "trebuchet":
@@ -1287,6 +1791,19 @@ func _crumble() -> void:
 #   3. Лежит 4 секунды, потом медленно уходит в землю и исчезает.
 # Ноги/руки при этом замирают в последней позе — так поза выглядит естественнее.
 const CORPSE_TIME := 4.0
+
+
+# ИЗМЕНЕНО 27.12.2026, 23:45: МГНОВЕННОЕ ИСЧЕЗНОВЕНИЕ убитого.
+#   1) звук смерти и зелёные брызги;
+#   2) за 0.15 с тело чуть подпрыгивает и сжимается в точку (scale → 0.05) — глаз видит «хлоп», а не мигание;
+#   3) queue_free — узел удаляется из сцены.
+func _vanish() -> void:
+	Effects.play_sound("enemy_death")
+	Effects.burst(world, global_position + Vector3(0, 0.9 * scale.y, 0), Color(0.33, 0.48, 0.18), 8, 0.1)
+	var t := create_tween().set_parallel(true)
+	t.tween_property(self, "scale", scale * 0.05, 0.15).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
+	t.tween_property(self, "position:y", position.y + 0.3, 0.15)
+	t.chain().tween_callback(queue_free)
 
 
 func _goblin_fall() -> void:
@@ -1868,7 +2385,10 @@ func _gib() -> void:
 	if _model:
 		_model.visible = false
 	Effects.play_sound("enemy_death")
-	var flesh := [Color(0.3, 0.32, 0.25), Color(0.3, 0.08, 0.1), Color(0.22, 0.2, 0.18), Color(0.34, 0.03, 0.07)]
+	# ИЗМЕНЕНО 27.12.2026 (игрушечный стиль): вместо красного мяса — мультяшные зелёные ошмётки слизи и серые лоскуты
+	var flesh := [Color(0.45, 0.85, 0.25), Color(0.35, 0.7, 0.2), Color(0.5, 0.5, 0.45), Color(0.55, 0.95, 0.3)]
+	if not Style.TOY:          # ИЗМЕНЕНО 28.12.2026: реалистичный стиль — тёмное мясо и кровь, как было
+		flesh = [Color(0.3, 0.32, 0.25), Color(0.3, 0.08, 0.1), Color(0.22, 0.2, 0.18), Color(0.34, 0.03, 0.07)]
 	var origin := global_position + Vector3(0, h * 0.5, 0)
 	for k in randi_range(7, 10):
 		var chunk := MeshInstance3D.new()
@@ -1898,6 +2418,6 @@ func _gib() -> void:
 		t.chain().tween_property(chunk, "global_position:y", -0.4, 1.0)
 		t.chain().tween_callback(chunk.queue_free)
 	# пара капель крови крупнее — «ошмётки»
-	Effects.burst(world, origin, Color(0.34, 0.02, 0.06), 18, 0.09)
+	Effects.burst(world, origin, Color(0.5, 1.0, 0.3), 18, 0.09)   # ИЗМЕНЕНО 27.12.2026: брызги слизи вместо крови
 	# сам узел врага — убрать чуть позже (лужа крови рисуется в game.gd → _on_enemy_died)
 	get_tree().create_timer(0.1).timeout.connect(queue_free)

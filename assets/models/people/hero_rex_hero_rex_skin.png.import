@@ -3,18 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c1eobgr2n3qf0"
-path="res://.godot/imported/hero_rex_hero_rex_skin.png-d307141d81734a4c003a9b1cedc64091.ctex"
+path.s3tc="res://.godot/imported/hero_rex_hero_rex_skin.png-d307141d81734a4c003a9b1cedc64091.s3tc.ctex"
+path.etc2="res://.godot/imported/hero_rex_hero_rex_skin.png-d307141d81734a4c003a9b1cedc64091.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "85152da7bb22bc97fdb5f3ea60d1407d"
+"md5": "4314ff020e8edb34dc9c7dbbc8512c4c"
 }
 
 [deps]
 
 source_file="res://assets/models/people/hero_rex_hero_rex_skin.png"
-dest_files=["res://.godot/imported/hero_rex_hero_rex_skin.png-d307141d81734a4c003a9b1cedc64091.ctex"]
+dest_files=["res://.godot/imported/hero_rex_hero_rex_skin.png-d307141d81734a4c003a9b1cedc64091.s3tc.ctex", "res://.godot/imported/hero_rex_hero_rex_skin.png-d307141d81734a4c003a9b1cedc64091.etc2.ctex"]
 
 [params]
 

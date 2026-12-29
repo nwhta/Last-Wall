@@ -47,6 +47,81 @@ func _ready() -> void:
 	_build_farmland()     #   поля и ферма вдали, по полям бродят зомби
 	_build_highway()      #   шоссе за базой с брошенными, разграбленными машинами
 	_build_mountains()    # ИЗМЕНЕНО 24.12, 02:00: горы по горизонту — края карты не видно
+	_build_rock_ridge()   # ИЗМЕНЕНО 29.12.2026: гряда камней за базой, перед шоссе
+	Maps._flush_rocks(self)   # ИЗМЕНЕНО 29.12.2026: все камни базы — по одному MultiMesh на вид и цвет (как в бою)
+	_build_border_fog()       # ИЗМЕНЕНО 29.12.2026: тёмный туман — только за скалами (граница базы)
+
+
+# ТЁМНЫЙ ТУМАН ЗА СКАЛАМИ (ИЗМЕНЕНО 29.12.2026, новая функция; Никита: «скалы — это наша граница; чёрное — только за скалами»).
+#   Граница: овал вокруг базы радиусом BORDER_R (там кончается кольцо камней) и линия сразу за грядой перед шоссе.
+#   Внутри — прозрачно, за границей туман за 12 м сгущается почти до чёрного. Два слоя (у земли и на 5 м) —
+#   и земля, и всё, что выше (дома, машины на шоссе), за границей тонет в темноте. 2 отрисовки на всю базу.
+const BORDER_R := 80.0
+func _build_border_fog() -> void:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never, fog_disabled;
+uniform vec4 tint : source_color;
+uniform vec2 center;          // центр базы (x, z)
+uniform float radius;         // где кончается кольцо камней
+uniform float ridge_z;        // за этой линией (меньше z) — тоже темно
+uniform float max_a = 0.9;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float out_ring = length(wp.xz - center) - radius;   // насколько за кольцом
+	float out_ridge = ridge_z - wp.z;                   // насколько за грядой
+	float a = smoothstep(0.0, 12.0, max(out_ring, out_ridge));
+	ALBEDO = tint.rgb;
+	ALPHA = max_a * a;
+}
+"""
+	var ridge_z: float = HIGHWAY_ZONE.position.y + HIGHWAY_ZONE.size.y + 10.0 - 8.0   # сразу за задним рядом гряды
+	for layer in [[0.3, 0.92], [5.0, 0.6]]:
+		var mi := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(700, 700)
+		mi.mesh = pm
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		mat.render_priority = -2
+		mat.set_shader_parameter("tint", Color(0.06, 0.065, 0.075))
+		mat.set_shader_parameter("center", Vector2(castle_center.x, castle_center.z))
+		mat.set_shader_parameter("radius", BORDER_R)
+		mat.set_shader_parameter("ridge_z", ridge_z)
+		mat.set_shader_parameter("max_a", layer[1])
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(castle_center.x, layer[0], castle_center.z)
+		add_child(mi)
+
+
+# ГРЯДА ЗА БАЗОЙ (ИЗМЕНЕНО 29.12.2026, новая функция; Никита: «за базой, где шоссе, чуть ближе — где деревьев уже не видно,
+#   просто поле — там сделать горы из камней»). Два ряда глыб и утёсов поперёк всей карты, между базой и шоссе:
+#   передний ряд ниже, задний — выше и на подъёме. Линия гряды чуть «гуляет» (синус), чтобы не было ровной стены.
+func _build_rock_ridge() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261229
+	var z0: float = HIGHWAY_ZONE.position.y + HIGHWAY_ZONE.size.y + 10.0    # ≈ на 10 м ближе к базе, чем край шоссе
+	var x := -130.0
+	while x < 130.0:
+		var wave := sin(x * 0.045) * 4.0 + sin(x * 0.11) * 1.5
+		Maps._queue_rock(Vector3(x, 0, z0 + wave + rng.randf_range(-1.5, 1.5)), rng.randf_range(2.6, 4.0), _rock_mat(rng), rng)
+		Maps._queue_rock(Vector3(x + rng.randf_range(-1.5, 1.5), 1.2, z0 + wave - 5.0 + rng.randf_range(-1.5, 1.5)),
+			rng.randf_range(3.6, 5.5), _rock_mat(rng), rng)
+		x += rng.randf_range(3.5, 5.0)
+
+
+# Материал камня: светлый гранит или тёмный камень вперемешку (текстуры задания 21). Три готовых материала на всю базу —
+#   больше не нужно (каждый новый материал — ещё одна пачка MultiMesh, то есть ещё одна отрисовка).
+var _rock_mats: Array = []
+func _rock_mat(rng: RandomNumberGenerator) -> Material:
+	if _rock_mats.is_empty():
+		# оттенки приглушены: на базе светлый гранит под фонарями выгорал до белого, тёмный камень уходил в чёрный
+		_rock_mats = [Maps._tex("real_rock_light", 4.0, Color(0.62, 0.6, 0.57)), Maps._tex("real_rock_dark", 4.0, Color(1.5, 1.45, 1.4)),
+			Maps._tex("real_rock_light", 4.0, Color(0.5, 0.48, 0.46))]
+	return _rock_mats[rng.randi() % _rock_mats.size()]
 
 
 # ---------------------------------------------------------------
@@ -226,7 +301,7 @@ func _spawn_cart(k: int) -> void:
 			legs.append(pivot)
 	# Возница
 	# _person(...)   # ИЗМЕНЕНО 22.12, 06:30 (решение Никиты): ЛЮДЕЙ В ЗАМКЕ НЕТ — сильно грузили телефон: повозка едет без возницы (лошадь знает дорогу)
-	_travellers.append({"node": root, "road": _roads[k % _roads.size()], "t": _rng.randf(), "speed": 1.8, "dir": 1.0 if k % 2 == 0 else -1.0, "wheels": wheels, "legs": legs})
+	_travellers.append({"node": root, "road": _roads[k % _roads.size()], "t": _rng.randf(), "speed": 1.8 * 0.7, "dir": 1.0 if k % 2 == 0 else -1.0, "wheels": wheels, "legs": legs})
 
 
 func _spawn_walker(k: int) -> void:
@@ -243,7 +318,7 @@ func _spawn_walker(k: int) -> void:
 		root.add_child(hip)
 		_box(Vector3(0.11, 0.3, 0.11), Vector3(0, -0.15, 0), Color(0.22, 0.18, 0.15), hip)
 		steps.append(hip)
-	_travellers.append({"node": root, "road": _roads[k % _roads.size()], "t": _rng.randf(), "speed": 1.1, "dir": 1.0 if k % 3 else -1.0, "wheels": [], "legs": [], "steps": steps})
+	_travellers.append({"node": root, "road": _roads[k % _roads.size()], "t": _rng.randf(), "speed": 1.1 * 0.8, "dir": 1.0 if k % 3 else -1.0, "wheels": [], "legs": [], "steps": steps})
 
 
 # Движение по дороге: t от 0 до 1 вдоль всей ломаной; на конце разворачиваемся (dir = −dir).
@@ -479,7 +554,8 @@ func _build_wasteland() -> void:
 		elif roll < 0.85:
 			Maps._add_barrel(self, p, rng, rng.randf() < 0.2)
 		else:
-			trees.append([p, ["tree_dead_oak", "tree_burnt", "tree_dead_pine"][rng.randi() % 3]])
+			# ИЗМЕНЕНО 29.12.2026 (Никита: «там, где деревья, — ограничить, сделай всё камнями»): вместо мёртвого дерева — камень
+			Maps._queue_rock(p, rng.randf_range(1.0, 2.0), _rock_mat(rng), rng)
 	# ИЗМЕНЕНО 24.12, 22:45 (ChatGPT, задание 3): деревья и кусты-картинки вокруг базы вместо брусковых
 	#   «мёртвых деревьев» — ещё ~60 штук кольцом 40–120 м. Ближе к базе — сухие кусты и мёртвые деревья
 	#   (здесь воевали), дальше — живые дубы, берёзы, тополя, сосны (природа берёт своё).
@@ -490,9 +566,8 @@ func _build_wasteland() -> void:
 		q.y = 0.0
 		if not _free(q, 3.0):
 			continue
-		var pool: Array = ["bush_dry", "tree_dead_oak", "tree_half_dead", "bush_green", "tree_burnt"] if dist2 < 70.0 \
-			else ["tree_oak_green", "tree_birch", "tree_poplar", "tree_pine", "tree_half_dead", "bush_green"]
-		trees.append([q, pool[rng.randi() % pool.size()]])
+		# ИЗМЕНЕНО 29.12.2026: кольцо деревьев → кольцо камней (граница базы). Чем дальше, тем крупнее глыбы.
+		Maps._queue_rock(q, lerpf(1.2, 3.6, (dist2 - 40.0) / 80.0) * rng.randf_range(0.8, 1.2), _rock_mat(rng), rng)
 	# ИЗМЕНЕНО 25.12, 18:00: на «Низкой» — половина деревьев (каждое второе). Прозрачная листва — самое дорогое для видеокарты.
 	#   Только вокруг базы: в бою ствол — препятствие для зомби, там деревья трогать нельзя.
 	if Settings.graphics == "low":
@@ -518,7 +593,7 @@ func _grass_ok(p: Vector3) -> bool:
 		return false                                       # дорога танка
 	if Vector2(r.x, r.z).length() > 75.0:
 		return false
-	for z in [COURT_ZONE, HIGHWAY_ZONE]:
+	for z in [COURT_ZONE, HIGHWAY_ZONE, BASE_FARM_ZONE]:   # ИЗМЕНЕНО 27.12.2026: + поле фермы базы (без травы и кустов)
 		if z.has_point(Vector2(p.x, p.z)):
 			return false                                   # ИЗМЕНЕНО 24.12, 03:05: на площадке и шоссе травы нет
 	for road in _roads:
@@ -730,6 +805,8 @@ func _build_mountains() -> void:
 const RUINS_ZONES := [Rect2(-24, 38, 18, 36), Rect2(5, 38, 20, 36)]
 const COURT_ZONE := Rect2(8, 78, 20, 30)
 const FARM_ZONE := Rect2(-110, 30, 60, 60)
+# ИЗМЕНЕНО 27.12.2026: поле Фермы базы (castle.PLOTS.farm = (−38, −4), участок 10 × 14 м) + 1 м запаса со всех сторон
+const BASE_FARM_ZONE := Rect2(-44.0, -12.0, 12.0, 16.0)
 const FIELD_ZONE := Rect2(40, 46, 70, 54)
 const HIGHWAY_ZONE := Rect2(-400, -124, 800, 26)
 var _wanderers: Array = []        # бродячие зомби: {node, area: Rect2, target: Vector3, speed}
@@ -1168,7 +1245,7 @@ func _spawn_wanderer(area: Rect2, k: int) -> void:
 	var start := Vector3(area.position.x + _rng.randf() * area.size.x, 0, area.position.y + _rng.randf() * area.size.y)
 	root.position = start
 	Settings.extra(root)
-	_wanderers.append({"node": root, "area": area, "target": start, "speed": _rng.randf_range(0.35, 0.55)})
+	_wanderers.append({"node": root, "area": area, "target": start, "speed": _rng.randf_range(0.35, 0.55) * 0.8})
 
 
 func _update_wanderers(delta: float) -> void:

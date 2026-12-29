@@ -7,7 +7,7 @@ const Effects = preload("res://scripts/td/effects.gd")
 const Skills = preload("res://scripts/raid/raid_skills.gd")
 const Rig = preload("res://scripts/raid/hero_rig.gd")
 const RADIUS := 0.4
-const SPEED := 5.0
+const SPEED := 5.0 * 0.7    # ИЗМЕНЕНО 27.12.2026, 01:20 (План 4, п.10): герой в вылазке ходит на 30% медленнее
 const REACH := 11.0                 # дальше этого не стреляет
 const SAFE := 1.0                   # после удара столько секунд нельзя ранить снова — иначе толпа сняла бы все сердца за миг
 
@@ -52,6 +52,8 @@ func _ready() -> void:
 	max_hp = Survivors.HEARTS
 	hp = max_hp
 	weapon = Survivors.DATA[id].weapon
+	if weapon == "bite":
+		weapon = "dog_guns"        # ИЗМЕНЕНО 27.12.2026: Рекс в вылазке стреляет из пушек на спине (укус остался в коде, не используется)
 	_rig = Rig.new()
 	_rig.setup(id)
 	add_child(_rig)
@@ -99,10 +101,18 @@ func _physics_process(delta: float) -> void:
 	var dir := Vector3(input.x, 0, input.y)
 	velocity = Vector3.ZERO
 	if dir.length() > 0.05:
-		velocity = dir * SPEED * Survivors.DATA[id].speed * (1.0 + val("speed") / 100.0) * (1.0 + val("dash") / 100.0 if _dash_t > 0.0 else 1.0)
+		velocity = dir * SPEED * hunger_k() * Survivors.DATA[id].speed * (1.0 + val("speed") / 100.0) * (1.0 + val("dash") / 100.0 if _dash_t > 0.0 else 1.0)
 		position = raid.room.push_out(position + velocity * delta, RADIUS)
 	# 2) СТРЕЛЬБА
-	var target := _nearest(position, reach())
+	# ИЗМЕНЕНО 26.12.2026, 22:45 (План 3, склад): в новом режиме стреляем ТОЛЬКО пока держишь кнопку (raid.manual_fire).
+	#   Цель — ближайший зомби, которого видно в конусе взгляда; никого нет — пуля летит прямо, куда смотрит герой.
+	#   Не стреляешь — герой смотрит туда, куда идёт (так он «осматривается»).
+	var manual: bool = raid.manual_fire
+	var target: Node3D = null
+	if not manual:
+		target = _nearest(position, reach())
+	elif raid.fire_held:
+		target = raid.aim_target(position, reach())
 	var face := dir
 	if target:
 		face = target.position - position
@@ -117,13 +127,21 @@ func _physics_process(delta: float) -> void:
 	if _cd <= 0.0 and target:
 		_cd = Skills.WEAPONS[weapon].every / fire_rate()
 		_fire((target.position - position).normalized())
+	elif manual and _cd <= 0.0 and raid.fire_held:              # держит кнопку, а цели нет — стреляет прямо перед собой
+		_cd = Skills.WEAPONS[weapon].every / fire_rate()
+		_fire(forward)
 	_tick_drones(delta)
 	_tick_extras(delta)
 
 
 # Во сколько раз быстрее обычного стреляет: «Скорострельность», «Ярость» (мало сердец), суперудар Саржа
+# ИЗМЕНЕНО 27.12.2026, 16:45: голодный герой (не хватило пайка) бегает и стреляет медленнее — × HUNGRY_K (0.85)
+func hunger_k() -> float:
+	return Profile.HUNGRY_K if Profile.raid_hungry else 1.0
+
+
 func fire_rate() -> float:
-	var k := 1.0 + val("rate") / 100.0
+	var k := (1.0 + val("rate") / 100.0) * hunger_k()
 	if has("rage") and hp <= 4:
 		k *= 1.0 + val("rage") / 100.0
 	return k * (2.5 if _ult_left > 0.0 and id == "sarge" else 1.0)
@@ -150,23 +168,33 @@ func _nearest(from: Vector3, far: float) -> Node3D:
 # ВЫСТРЕЛ: сначала само оружие, потом добавки навыков (лишний ствол, в стороны, назад, граната)
 func _fire(dir: Vector3) -> void:
 	_shots += 1
+	raid.noise(position, Skills.WEAPONS[weapon].get("loud", 13.0), 0.12 * Skills.WEAPONS[weapon].every)   # ИЗМЕНЕНО 26.12.2026, 22:45: выстрел слышно — зомби идут на звук
 	_rig.kick()
 	var w: Dictionary = Skills.WEAPONS[weapon]
 	if weapon != "acid" or _shots % 5 == 0:                   # струя кислоты — 11 капель в секунду, звук на каждую был бы треском
 		Effects.play_sound(w.sound)
 	if weapon == "bite":
 		_bite(dir)
+	elif weapon == "dog_guns":
+		# пушки по бокам спины: по очереди левая/правая (_shots чётный/нечётный). Урон на выстрел — треть силы Рекса:
+		#   стреляет втрое чаще укуса (0.15 с против 0.48), итог в секунду примерно тот же, но издалека и без ударов по нему
+		var gside := Vector3(-dir.z, 0, dir.x) * (0.2 if _shots % 2 == 0 else -0.2)
+		var gm := position + Vector3(0, 0.62, 0) + dir * 0.55 + gside
+		Effects.muzzle_flash(raid, gm, 0.09)
+		_rig.gun_recoil(_shots % 2 == 0)
+		for i in 1 + has("multishot"):
+			raid.hero_shot(gm + dir * 0.1 * i, dir.rotated(Vector3.UP, randf_range(-w.spread, w.spread)), _roll_damage() * 0.34, weapon)
 	else:
-		var muzzle := position + Vector3(0, 1.15, 0) + dir * 0.7
+		var muzzle := position + Vector3(0, 0.86, 0) + dir * 0.7
 		if weapon != "acid":
-			Effects.muzzle_flash(raid, position + Vector3(0, 1.62, 0) + dir * 0.95, 0.12 if weapon != "sniper" else 0.2)
+			Effects.muzzle_flash(raid, position + Vector3(0, 1.22, 0) + dir * 0.95, 0.12 if weapon != "sniper" else 0.2)
 		var side := Vector3(-dir.z, 0, dir.x)
 		var rows := 1 + has("multishot")
 		for i in rows:
 			var off := (i - (rows - 1) / 2.0) * 0.32
 			raid.hero_shot(muzzle + side * off, dir.rotated(Vector3.UP, randf_range(-w.spread, w.spread)), _roll_damage(), weapon)
-	var from := position + Vector3(0, 1.15, 0)
-	var extra := weapon if weapon != "bite" else "rifle"      # у Рекса нет ружья: лишние «пули» — осколки из ошейника
+	var from := position + Vector3(0, 0.86, 0)
+	var extra := weapon if weapon not in ["bite", "dog_guns"] else "rifle"      # у Рекса нет ружья: лишние «пули» — осколки из ошейника
 	if has("side"):
 		for s in [-1.0, 1.0]:
 			raid.hero_shot(from, dir.rotated(Vector3.UP, s * 0.6), _roll_damage() * val("side") / 100.0, extra)
@@ -218,7 +246,7 @@ func use_ult() -> void:
 		"roxy": _ult_left = 10.0                              # ещё три дрона: см. _tick_drones()
 		"hawk":                                               # 16 пуль веером, каждая сквозь всех
 			for k in 16:
-				raid.hero_shot(position + Vector3(0, 1.15, 0), Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0), _ult_damage(), "sniper")
+				raid.hero_shot(position + Vector3(0, 0.86, 0), Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0), _ult_damage(), "sniper")
 				raid._bullets[-1].pierce = 99
 		"bigjoe":                                             # 8 бомб: сначала самые крепкие зомби
 			var list: Array = raid.zombies.duplicate()
@@ -229,7 +257,14 @@ func use_ult() -> void:
 		"doc": _ult_left = 8.0                                # облако: см. _tick_extras()
 		"rex":                                                # все замирают на 2.5 с (боссы — на 1 с) и получают немного урона
 			raid._shake_camera(0.4, 0.3)
-			Effects.play_sound("boss_roar")
+			Effects.play_sound("bark")                        # ИЗМЕНЕНО 27.12.2026: настоящий «ГАВ» (пока файла нет — заменитель)
+			# ИЗМЕНЕНО 27.12.2026, 15:50 (рекомендация, Никита: «да»): «ЗАЛП» — после лая обе пушки дают веер:
+			#   24 пули по кругу за 0.6 с, каждая — полная сила выстрела Рекса. Ощущается как фишка собаки-пулемётчика.
+			for k in 24:
+				get_tree().create_timer(0.15 + k * 0.025).timeout.connect(func():
+					if is_instance_valid(self):
+						var d := Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 12.0)
+						raid.hero_shot(position + Vector3(0, 0.62, 0) + d * 0.5, d, _roll_damage() * 0.6, "dog_guns"))
 			for z in raid.zombies.duplicate():
 				z.take_damage(_ult_damage(), "hero")
 				if is_instance_valid(z) and not z._dead:
@@ -248,14 +283,19 @@ func heal(n: int) -> int:
 	var was := hp
 	hp = mini(hp + n, max_hp)
 	if hp > was:
-		Effects.float_text(raid, position + Vector3(0, 2.6, 0), "+%d" % (hp - was), Color(1.0, 0.35, 0.4))
-		Effects.burst(raid, position + Vector3(0, 1.4, 0), Color(1.0, 0.3, 0.35), 8, 0.09)
+		Effects.float_text(raid, position + Vector3(0, 1.95, 0), "+%d" % (hp - was), Color(1.0, 0.35, 0.4))
+		Effects.burst(raid, position + Vector3(0, 1.05, 0), Color(1.0, 0.3, 0.35), 8, 0.09)
 	return hp - was
 
 
 # РАНИЛИ. Любой удар = минус одно сердце, каким бы сильным он ни был (n нужен только, чтобы вызовы не менялись).
 #   Порядок защиты: неуязвимость → щит → «Стальная пластина» (шанс) → синие сердца → красные → «Второе дыхание».
 #   burn = true — стоит в луже: сердце уходит не сразу, а за каждые полторы секунды в ней.
+# ИЗМЕНЕНО 26.12.2026, 21:00: роется в шкафу (raid._tick_search включает, когда стоит у мебели)
+func set_searching(on: bool) -> void:
+	_rig.searching(on)
+
+
 func hurt(_n: float, burn: bool = false) -> void:
 	if raid.over or _safe > 0.0:
 		return
@@ -270,13 +310,14 @@ func hurt(_n: float, burn: bool = false) -> void:
 		_bubble.visible = false
 		_shield_cd = _shield_time()
 		Effects.play_sound("ricochet")
-		Effects.burst(raid, position + Vector3(0, 1.0, 0), Color(0.4, 0.8, 1.0), 12, 0.1)
+		Effects.burst(raid, position + Vector3(0, 0.75, 0), Color(0.4, 0.8, 1.0), 12, 0.1)
 		return
 	if randf() < val("armor") / 100.0:
 		Effects.play_sound("ricochet")
-		Effects.burst(raid, position + Vector3(0, 1.2, 0), Color(0.9, 0.9, 1.0), 8, 0.08)
+		Effects.burst(raid, position + Vector3(0, 0.90, 0), Color(0.9, 0.9, 1.0), 8, 0.08)
 		return
 	room_hurt = true
+	_rig.hurt()                                             # ИЗМЕНЕНО 26.12.2026, 21:00: дёрнулся от удара
 	if blue > 0:
 		blue -= 1
 	else:
@@ -367,7 +408,7 @@ func _tick_saws(delta: float) -> void:
 	_saw_a += delta * 3.4
 	for i in 2:
 		var at := Vector3(cos(_saw_a + PI * i), 0, sin(_saw_a + PI * i)) * 1.7
-		_saws[i].position = at + Vector3(0, 0.9, 0)
+		_saws[i].position = at + Vector3(0, 0.68, 0)
 		_saws[i].rotation.y += delta * 20.0
 		for z in raid.zombies.duplicate():
 			if z.position.distance_to(position + at) < 0.4 + z.body_r and _saw_hit.get(z, 0.0) < _time():

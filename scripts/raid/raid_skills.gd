@@ -56,6 +56,9 @@ const WEAPONS := {
 	"sniper":   {"look": "rail", "every": 0.95, "n": 1, "spread": 0.0, "speed": 38.0, "life": 0.42, "pierce": 3, "sound": "gauss"},         # Хоук: редко, далеко, насквозь
 	"launcher": {"look": "rocket", "every": 1.0, "n": 1, "spread": 0.02, "speed": 14.0, "life": 0.9, "pierce": 0, "sound": "rocket"},       # Большой Джо: каждый выстрел взрывается
 	"acid":     {"look": "acid", "every": 0.09, "n": 1, "spread": 0.18, "speed": 13.0, "life": 0.5, "pierce": 9, "sound": "acid"},         # Док: струя кислоты, недалеко
+	# ИЗМЕНЕНО 27.12.2026, 15:30 (Никита: «Рекс пусть не кусается — его бьют, жизни уходят; лучше пушки по бокам»):
+	#   у Рекса на спине «седло» с двумя пулемётиками, стреляют по очереди — левый, правый.
+	"dog_guns": {"look": "smg", "every": 0.15, "n": 1, "spread": 0.06, "speed": 20.0, "life": 0.55, "pierce": 0, "sound": "rifle"},  # Рекс: спаренные пушки
 	"bite":     {"look": "", "every": 0.48, "n": 1, "spread": 0.0, "speed": 5.0, "life": 0.36, "pierce": 0, "sound": "bite"},               # Рекс: кусает всех перед собой
 }
 

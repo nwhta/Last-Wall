@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bjta3tpxersd6"
-path="res://.godot/imported/pp_sarge_pp_sarge_skin.png-e7b89d69c102dc07e17c7ac84fb86c7f.ctex"
+path.s3tc="res://.godot/imported/pp_sarge_pp_sarge_skin.png-e7b89d69c102dc07e17c7ac84fb86c7f.s3tc.ctex"
+path.etc2="res://.godot/imported/pp_sarge_pp_sarge_skin.png-e7b89d69c102dc07e17c7ac84fb86c7f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "eb9221feb6a8171b376d221f0a4af96e"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/people/pp_sarge_pp_sarge_skin.png"
-dest_files=["res://.godot/imported/pp_sarge_pp_sarge_skin.png-e7b89d69c102dc07e17c7ac84fb86c7f.ctex"]
+dest_files=["res://.godot/imported/pp_sarge_pp_sarge_skin.png-e7b89d69c102dc07e17c7ac84fb86c7f.s3tc.ctex", "res://.godot/imported/pp_sarge_pp_sarge_skin.png-e7b89d69c102dc07e17c7ac84fb86c7f.etc2.ctex"]
 
 [params]
 

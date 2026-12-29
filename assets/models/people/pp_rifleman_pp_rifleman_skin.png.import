@@ -3,18 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cdorkjbwc2rr5"
-path="res://.godot/imported/pp_rifleman_pp_rifleman_skin.png-14c6b05d7b167b777932ef20b8df6f7e.ctex"
+path.s3tc="res://.godot/imported/pp_rifleman_pp_rifleman_skin.png-14c6b05d7b167b777932ef20b8df6f7e.s3tc.ctex"
+path.etc2="res://.godot/imported/pp_rifleman_pp_rifleman_skin.png-14c6b05d7b167b777932ef20b8df6f7e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "8caaaac61ffcd366ffee7388d0b4e8d7"
+"md5": "3cbba0a856f418657d37fa7deea76004"
 }
 
 [deps]
 
 source_file="res://assets/models/people/pp_rifleman_pp_rifleman_skin.png"
-dest_files=["res://.godot/imported/pp_rifleman_pp_rifleman_skin.png-14c6b05d7b167b777932ef20b8df6f7e.ctex"]
+dest_files=["res://.godot/imported/pp_rifleman_pp_rifleman_skin.png-14c6b05d7b167b777932ef20b8df6f7e.s3tc.ctex", "res://.godot/imported/pp_rifleman_pp_rifleman_skin.png-14c6b05d7b167b777932ef20b8df6f7e.etc2.ctex"]
 
 [params]
 

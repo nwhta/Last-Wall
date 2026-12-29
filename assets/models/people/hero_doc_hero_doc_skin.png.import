@@ -3,18 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://64fbq1lcrud5"
-path="res://.godot/imported/hero_doc_hero_doc_skin.png-a05fbec86843b739adfc803611d908d7.ctex"
+path.s3tc="res://.godot/imported/hero_doc_hero_doc_skin.png-a05fbec86843b739adfc803611d908d7.s3tc.ctex"
+path.etc2="res://.godot/imported/hero_doc_hero_doc_skin.png-a05fbec86843b739adfc803611d908d7.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "2e676c19c36903b9af20489972db1240"
+"md5": "deb8e96b22857df72ddcd57309502647"
 }
 
 [deps]
 
 source_file="res://assets/models/people/hero_doc_hero_doc_skin.png"
-dest_files=["res://.godot/imported/hero_doc_hero_doc_skin.png-a05fbec86843b739adfc803611d908d7.ctex"]
+dest_files=["res://.godot/imported/hero_doc_hero_doc_skin.png-a05fbec86843b739adfc803611d908d7.s3tc.ctex", "res://.godot/imported/hero_doc_hero_doc_skin.png-a05fbec86843b739adfc803611d908d7.etc2.ctex"]
 
 [params]
 

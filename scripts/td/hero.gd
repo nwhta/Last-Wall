@@ -15,6 +15,7 @@ signal died(hero)
 signal regenerated(hero)   # ИЗМЕНЕНО (22:26): +1 HP самопочинки → game.gd показывает «+1» и звук
 
 const Effects = preload("res://scripts/td/effects.gd")
+const UISkin = preload("res://scripts/ui/skin.gd")   # ИЗМЕНЕНО 28.12.2026: реалистичные пары картинок (real_name)
 # ИЗМЕНЕНО: модели башен из Blender (скрипт blender_scripts/towers.py)
 const CANNON_MODEL = preload("res://assets/models/towers/twr_cannon.glb")
 const TESLA_MODEL = preload("res://assets/models/towers/twr_tesla.glb")
@@ -35,10 +36,23 @@ const RANGE_SHARE := {0: 1.0, 2: 0.33, 3: 0.2, 4: 0.5, 5: 0.5, 6: 1.0}
 const ACCURACY := {0: 0.85, 1: 1.0, 2: 0.85, 3: 1.0, 4: 0.5, 5: 0.75, 6: 0.95}
 # ИЗМЕНЕНО (решение Никиты 20:04): Гатлинг 50% (было 70%); перегретый Гатлинг — до 10% (см. get_accuracy)
 const GATLING_HOT_ACCURACY := 0.10
+const BARREL_TOLERANCE := 3.0          # ИЗМЕНЕНО 29.12.2026: ствол смотрит на цель точнее 3° — только тогда выстрел
+const FIRE_ARC := 75.0                 # ИЗМЕНЕНО 29.12.2026: турели на стене бьют только вперёд, ±75° от направления на поле
+const GATLING_AIR_RANGE := 0.25        # ИЗМЕНЕНО 29.12.2026: по гарпиям — на 25 % своей дальности
+const GATLING_AIR_DAMAGE := 0.4        # ИЗМЕНЕНО 29.12.2026: … и слабо: 40 % урона (пули пробивают крылья, не тело)
+const GATLING_FAR_PENALTY := 0.03      # ИЗМЕНЕНО 29.12.2026: −3 % точности за каждый метр ДАЛЬШЕ родной дальности
 # ИЗМЕНЕНО (решение Никиты 21:12): за сколько секунд НЕПРЕРЫВНОЙ стрельбы Гатлинг раскаляется докрасна
 # (точность падает с 50% до 10%). Считаем по времени, а не по пулям — карты скорострельности
 # не ускоряют перегрев.
-const GATLING_HEAT_TIME := 15.0   # ИЗМЕНЕНО 25.12, 00:15 (Никита: «накаливание всех пушек ещё на 15%»): 13 → 15 с до перегрева
+const GATLING_HEAT_TIME := 60.0   # ИЗМЕНЕНО 28.12.2026, 20:00 (Никита: «накаляется до максимума, скажем, за минуту»): 15 → 60 с
+# ИЗМЕНЕНО 28.12.2026, 20:00 (Никита: «пулемёт раскручивается и после стрельбы крутится по инерции — максимум 10 секунд;
+#   стрелять начинает через 1 секунду»). РАСКРУТКА СТВОЛОВ:
+#   SPIN_MAX — полные обороты (рад/с); от нуля до них — SPIN_UP_TIME секунд, и столько же он крутится по инерции до остановки.
+#   Пули полетят, когда стволы набрали SPIN_FIRE_AT от максимума (= 1 с раскрутки). Чем быстрее крутится — тем чаще пули:
+#   на старте половина скорострельности, на полных оборотах — вся.
+const SPIN_MAX := 16.0
+const SPIN_UP_TIME := 10.0
+const SPIN_FIRE_AT := 0.1   # ИЗМЕНЕНО 25.12, 00:15 (Никита: «накаливание всех пушек ещё на 15%»): 13 → 15 с до перегрева
 #   # ИЗМЕНЕНО 24.12, 03:15 (Никита: «накаливание на 30% медленнее»): было 10 с
 const MAX_ACCURACY := 0.98
 # ИЗМЕНЕНО: СПЛЭШ ядра пушки (метры). Карта «Wide Blast» увеличивает, «Explosive Shell» ×1.3.
@@ -46,7 +60,7 @@ const BASE_SPLASH := 1.4
 const FLAMER_MODEL = preload("res://assets/models/towers/twr_flamer.glb")  # ИЗМЕНЕНО
 const GATLING_MODEL = preload("res://assets/models/towers/twr_gatling.glb")  # ИЗМЕНЕНО
 const FLAK_MODEL = preload("res://assets/models/towers/twr_flak.glb")    # ИЗМЕНЕНО: зенитка
-const GAUSS_MODEL = preload("res://assets/models/towers/twr_gauss.glb")  # ИЗМЕНЕНО: паровая гаусс-пушка
+const GAUSS_MODEL = preload("res://assets/models/towers/twr_gauss.glb")  # ИЗМЕНЕНО: гаусс-пушка (электромагнитная, пар только отводит)
 
 enum Kind { CANNON, TESLA, MORTAR, FLAMER, GATLING, FLAK, GAUSS }   # ИЗМЕНЕНО: + зенитка, + гаусс
 
@@ -185,7 +199,7 @@ func _ready() -> void:
 			#   пуля 8 урона (было 35 за тяжёлый снаряд): в секунду ≈ 40 урона — чуть больше, чем было.
 			turn_speed = 110.0
 			aim_tolerance = 8.0
-			cooldown_time = 0.2
+			cooldown_time = 0.2   # ИЗМЕНЕНО 29.12.2026 (Никита: «две пушки зенитки стреляют по очереди, у каждой отдача»): по одному стволу раз в 0.2 с, левый-правый — урон тот же, что у залпа раз в 0.4 с
 			damage = 8.0
 		# ИЗМЕНЕНО (18.12 вечер): ПАРОВАЯ ГАУСС-ПУШКА — снайпер. Медленно, очень больно, бьёт самого
 		# крепкого врага на поле (циклопа, голема), летающих не трогает.
@@ -216,8 +230,217 @@ func _build_body() -> void:
 		_head_rest = _head.position
 	_barrels = _model.find_child("Barrels", true, false)  # ИЗМЕНЕНО: есть только у пулемёта
 	_setup_heat()
+	_toy_look()                           # ИЗМЕНЕНО 27.12.2026: игрушечная турель из листа ChatGPT поверх модели
+	_real_tesla()                         # ИЗМЕНЕНО 29.12.2026: Тесла-пушка из листа ChatGPT (задание 22Б)
 	if kind == Kind.FLAMER:
 		_build_flame()
+
+
+# ИЗМЕНЕНО 27.12.2026, 19:20 (ЗАДАНИЕ 13 ChatGPT): ИГРУШЕЧНАЯ ТУРЕЛЬ.
+#   Старая модель .glb остаётся, но её сетки прячем: у неё есть нужные «точки» — Head (что поворачивается к цели),
+#   Muzzle (откуда вылетают снаряды и вспышки), Barrels (крутящиеся стволы пулемёта) — на них держится вся логика стрельбы.
+#   Видимой делаем «коробку» из листа ChatGPT (4 вида + верх, настоящие метры) и вешаем её на Head:
+#   турель целиком поворачивается за целью. Перед листа смотрит в −Z — туда же, куда ствол модели.
+const SheetB = preload("res://scripts/castle/sheet_building.gd")
+const TOY_SHEETS := {Kind.CANNON: "sheet_turret_cannon", Kind.TESLA: "sheet_turret_tesla", Kind.MORTAR: "sheet_turret_shotgun",
+	Kind.FLAMER: "sheet_turret_flamer", Kind.GATLING: "sheet_turret_gatling", Kind.FLAK: "sheet_turret_flak", Kind.GAUSS: "sheet_turret_gauss"}
+const TOY_SCALE := 0.68               # лист нарисован 2.4 м в ширину; вся башня ещё ×1.3 (game.gd HERO_SCALE) → ~2.1 м, по люку в стене
+
+# ИЗМЕНЕНО 28.12.2026 (задание 14): турели из ДВУХ частей — turret2_<вид>.glb (узлы "base" и "head", их собирает
+#   tools/modelkit TwoPartBuilder). Основание стоит на месте (висит на _model), голова — на _head и крутится за целью.
+#   У пулемёта блок стволов — отдельная модель turret_gatling_barrels.glb на узле Barrels: он и вращается.
+const TURRET2 := {Kind.CANNON: "cannon", Kind.TESLA: "tesla", Kind.MORTAR: "shotgun", Kind.FLAMER: "flamer",
+	Kind.GATLING: "gatling", Kind.FLAK: "flak", Kind.GAUSS: "gauss"}
+const BARRELS_GLB := "res://assets/models/toy/turret_gatling_barrels.glb"
+
+
+func _toy_look2() -> bool:
+	var path := "res://assets/models/toy/turret2_%s.glb" % TURRET2.get(kind, "")
+	if not TURRET2.has(kind) or not ResourceLoader.exists(path) or _head == null:
+		return false
+	var boxes := _moving_boxes()
+	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).mesh = null
+	if _model is MeshInstance3D:
+		(_model as MeshInstance3D).mesh = null
+	var m: Node3D = load(path).instantiate()
+	m.scale = Vector3.ONE * TOY_SCALE * 0.85         # основание у новых турелей во всю ширину листа — чуть меньше, по люку
+	_model.add_child(m)
+	var head := m.find_child("head", true, false) as Node3D
+	if head:
+		head.reparent(_head, true)                     # голова переезжает на крутящийся узел, сохранив место в мире
+	if kind == Kind.GATLING and _barrels and ResourceLoader.exists(BARRELS_GLB):
+		var b: Node3D = load(BARRELS_GLB).instantiate()
+		var box: AABB = boxes.get(_barrels, AABB(Vector3.ZERO, Vector3(0.3, 0.3, 1.1)))
+		b.scale = Vector3.ONE * (box.size.z / 1.1)      # длина как у прежнего блока
+		b.position = box.get_center()
+		_barrels.add_child(b)
+		for mi in b.find_children("*", "MeshInstance3D", true, false):
+			if _heat_mat:
+				(mi as MeshInstance3D).material_overlay = _heat_mat   # стволы накаляются
+				_heat_parts.append(mi)
+	elif kind in [Kind.FLAK, Kind.GAUSS] and head:
+		# стволы зенитки и катушки гаусса нарисованы на голове — греется голова (слабее: свечение по всей детали)
+		var mat: Material = _heat_mat if kind == Kind.GAUSS else (_flak_mats[0] if not _flak_mats.is_empty() else null)
+		for mi in head.find_children("*", "MeshInstance3D", true, false):
+			if mat:
+				(mi as MeshInstance3D).material_overlay = mat
+	return true
+
+
+# ТЕСЛА-ПУШКА (ИЗМЕНЕНО 29.12.2026, новая функция; задание 22Б, Никита: «модель Теслы по её картинке — в виде пушки»).
+#   Старая Тесла — вертикальная катушка без головы: молния била во все стороны, поворачиваться было нечему.
+#   Новая — горизонтальная катушка-ствол с излучателем спереди (модель twr_tesla_real из листа ChatGPT).
+#   Как вставляем: (1) старые сетки прячем (узлы остаются — на них ничего не держится); (2) создаём поворотный узел Head
+#   и вешаем новую модель на него — дальше всё как у пушки: _aim крутит Head к цели, стреляет, только когда навелась;
+#   (3) точка выстрела Muzzle — на кончике излучателя (перед модели смотрит в −Z, ось катушки ≈ на 58 % высоты).
+const TESLA_REAL := "res://assets/models/real/twr_tesla_real.glb"
+const TESLA_REAL_WIDTH := 1.4       # кольцо мешков — по люку в стене, как у других турелей
+
+func _real_tesla() -> void:
+	if kind != Kind.TESLA or Style.TOY or not ResourceLoader.exists(TESLA_REAL):
+		return
+	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visible = false
+	if _model is MeshInstance3D:
+		(_model as MeshInstance3D).mesh = null
+	var pivot := Node3D.new()
+	pivot.name = "HeadReal"
+	_model.add_child(pivot)
+	_head = pivot
+	_head_rest = Vector3.ZERO
+	var m: Node3D = load(TESLA_REAL).instantiate()
+	var box := AABB()
+	var first := true
+	for mi in m.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = (mi as MeshInstance3D).get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	var k := TESLA_REAL_WIDTH / maxf(maxf(box.size.x, box.size.z), 0.01)
+	m.scale = Vector3.ONE * k
+	m.position = Vector3(-box.get_center().x * k, -box.position.y * k - 0.2, -box.get_center().z * k)   # центр — на оси поворота, низ — как у старой (−0.2)
+	pivot.add_child(m)
+	var tip := Marker3D.new()
+	tip.name = "MuzzleReal"
+	tip.position = Vector3(0, m.position.y + (box.position.y + box.size.y * 0.58) * k, m.position.z + box.position.z * k - 0.02)
+	pivot.add_child(tip)
+	_muzzle = tip
+	aim_tolerance = 8.0                # молния ветвится — допуск чуть шире, чем у ствольных
+
+
+func _toy_look() -> void:
+	if not Style.TOY:          # ИЗМЕНЕНО 28.12.2026: реалистичный стиль — турель остаётся своей моделью
+		return
+	if _toy_look2():
+		return
+	var sheet: String = TOY_SHEETS.get(kind, "")
+	if sheet == "" or not SheetB.has_sheet(sheet):
+		return
+	# не visible = false: голова Head сама бывает сеткой, а скрытый узел прячет и всех детей (нашу картинку тоже).
+	#   Поэтому у старых сеток просто убираем геометрию — узлы остаются и крутятся, а рисовать нечего.
+	# ИЗМЕНЕНО 27.12.2026, 23:55 (Никита: «игрушечный — это только вид; стволы крутятся, металл греется, идёт пар»):
+	#   ДО того как убрать старые сетки, запоминаем размеры подвижных частей (стволы пулемёта, 4 ствола зенитки,
+	#   катушки гаусса) — потом на их место ставим игрушечные трубы того же размера (_toy_moving_parts).
+	var boxes := _moving_boxes()
+	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).mesh = null
+	if _model is MeshInstance3D:
+		(_model as MeshInstance3D).mesh = null
+	_toy_moving_parts(boxes)
+	var pic := SheetB.make(sheet)
+	pic.scale = Vector3.ONE * TOY_SCALE
+	if _head:
+		_head.add_child(pic)
+		pic.position = -_head_rest                    # низ картинки — на основании модели, а крутится вокруг Head
+	else:
+		_model.add_child(pic)
+
+
+# ИЗМЕНЕНО 27.12.2026, 23:55: размеры подвижных частей старой модели — {узел: AABB в его координатах}.
+func _moving_boxes() -> Dictionary:
+	var parts: Array = []
+	if kind == Kind.GATLING and _barrels:
+		parts.append(_barrels)
+	elif kind == Kind.FLAK:
+		parts.append_array(_flak_barrels)
+	elif kind == Kind.GAUSS:
+		var c := _model.find_child("Coils", true, false)
+		if c:
+			parts.append(c)
+	var out := {}
+	for p in parts:
+		var box := AABB()
+		var first := true
+		for mi in [p] + p.find_children("*", "MeshInstance3D", true, false):
+			if mi is MeshInstance3D and (mi as MeshInstance3D).mesh:
+				var rel: Transform3D = (p as Node3D).global_transform.affine_inverse() * (mi as Node3D).global_transform
+				var b: AABB = rel * (mi as MeshInstance3D).get_aabb()
+				box = b if first else box.merge(b)
+				first = false
+		if not first:
+			out[p] = box
+	return out
+
+
+# ИЗМЕНЕНО 27.12.2026, 23:55: ИГРУШЕЧНЫЕ ПОДВИЖНЫЕ ЧАСТИ на месте старых (они и крутятся / откатываются / греются,
+#   потому что висят на тех же узлах, которые двигает логика стрельбы):
+#   — пулемёт: блок из 6 стволов по кругу (узел Barrels крутится → крутятся и наши трубы);
+#   — зенитка: на каждом из 4 стволов своя труба (откат назад при выстреле — уже есть в коде);
+#   — гаусс: 3 медных кольца-катушки.
+#   Материал нагрева (_heat_mat / у зенитки свой на ствол) кладём сверху как material_overlay —
+#   металл краснеет → оранжевеет → белеет, как было у реалистичной модели.
+func _toy_moving_parts(boxes: Dictionary) -> void:
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.30, 0.32, 0.36)
+	metal.metallic = 0.6
+	metal.roughness = 0.35
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color(0.85, 0.55, 0.2)
+	brass.metallic = 0.7
+	brass.roughness = 0.3
+	for p in boxes:
+		var b: AABB = boxes[p]
+		var len := b.size.z
+		var center := b.get_center()
+		var parts: Array[MeshInstance3D] = []
+		if kind == Kind.GATLING:
+			var ring_r := minf(b.size.x, b.size.y) * 0.32
+			for i in 6:
+				var a := TAU * i / 6.0
+				parts.append(_tube(p, center + Vector3(cos(a), sin(a), 0) * ring_r, len, ring_r * 0.42, metal))
+			parts.append(_tube(p, center, len * 0.2, ring_r * 1.4, metal))    # обойма-кольцо на стволах
+		elif kind == Kind.FLAK:
+			parts.append(_tube(p, center, len, minf(b.size.x, b.size.y) * 0.45, metal))
+		else:
+			for i in 3:
+				var ring := _tube(p, center + Vector3(0, 0, (i - 1) * len * 0.3), len * 0.12, maxf(b.size.x, b.size.y) * 0.55, brass)
+				parts.append(ring)
+		for mi in parts:
+			if kind == Kind.FLAK:
+				var k := _flak_barrels.find(p)
+				if k >= 0:
+					mi.material_overlay = _flak_mats[k]
+			elif _heat_mat:
+				mi.material_overlay = _heat_mat
+				_heat_parts.append(mi)
+
+
+# Труба вдоль оси Z (как ствол), центр — pos, в координатах узла parent.
+func _tube(parent: Node3D, pos: Vector3, length: float, radius: float, mat: Material) -> MeshInstance3D:
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = length
+	cyl.radial_segments = 10
+	cyl.rings = 1
+	var mi := MeshInstance3D.new()
+	mi.mesh = cyl
+	mi.material_override = mat
+	mi.rotation.x = PI / 2                       # цилиндр Godot стоит по Y — кладём его вдоль Z
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
 
 
 # ===============================================================
@@ -363,6 +586,8 @@ func _update_flame_speed() -> void:
 		layer.initial_velocity_max = reach / layer.lifetime * k
 
 func _physics_process(delta: float) -> void:
+	if kind == Kind.TESLA and _muzzle:
+		_tesla_crackle(delta)        # ИЗМЕНЕНО 29.12.2026: электричество бьётся по катушке всё время
 	# ИЗМЕНЕНО 24.12, 01:20: ядро и дым струи включаются вместе с пламенем (_flame.emitting)
 	if _flame_core:
 		_flame_core.emitting = _flame.emitting
@@ -376,7 +601,10 @@ func _physics_process(delta: float) -> void:
 	# ИЗМЕНЕНО (решение Никиты): после очереди стволы ещё ~2.5 сек крутятся по инерции и плавно
 	# останавливаются (замедление 5.5 рад/с² вместо 20 — с 14 рад/с до нуля за 2.5 с).
 	if _barrels:
-		_spin = move_toward(_spin, 0.0, 5.5 * delta)
+		# ИЗМЕНЕНО 28.12.2026, 20:00: есть цель — стволы РАЗГОНЯЮТСЯ, нет — крутятся по инерции и тормозят.
+		#   И разгон, и торможение — одинаковые: SPIN_MAX за SPIN_UP_TIME секунд.
+		var wants := kind == Kind.GATLING and _target_ok(_target) and manual_point == null
+		_spin = move_toward(_spin, SPIN_MAX if wants else 0.0, SPIN_MAX / SPIN_UP_TIME * delta)
 		_barrels.rotate_object_local(Vector3(0, 0, 1), _spin * delta)
 	_update_heat(delta)
 	_regenerate(delta)
@@ -413,9 +641,20 @@ func _physics_process(delta: float) -> void:
 	# 3. Перезарядка (короче, если взяты карты скорострельности)
 	if _cooldown > 0.0:
 		return
+	# ИЗМЕНЕНО 28.12.2026, 20:00: пулемёт стреляет, только когда стволы раскрутились (≈ 1 с после того, как увидел цель)
+	if kind == Kind.GATLING and _barrels and _spin < SPIN_MAX * SPIN_FIRE_AT:
+		return
+	# ИЗМЕНЕНО 27.12.2026, 17:55: ПАТРОНЫ. Нет патронов — турель молчит и показывает значок (см. _take_ammo)
+	if not _take_ammo():
+		_cooldown = 0.5                  # проверяем снова через полсекунды: вдруг патроны появились
+		if _flame:
+			_flame.emitting = false
+		return
 	var target := _target
 	_dmg_point = target.global_position   # ИЗМЕНЕНО 06:00: от расстояния до цели зависит урон (см. get_damage)
 	_cooldown = cooldown_time / (rate_mult * global_rate_mult * _spin_bonus)
+	if kind == Kind.GATLING and _barrels:
+		_cooldown /= lerpf(0.5, 1.0, _spin / SPIN_MAX)   # ИЗМЕНЕНО 28.12.2026, 20:00: медленно крутится — реже стреляет
 	match kind:
 		Kind.CANNON:
 			_fire_cannon(target)
@@ -434,25 +673,104 @@ func _physics_process(delta: float) -> void:
 			Effects.play_sound("rail_charge")
 
 
-# Выбор цели: среди врагов в радиусе берём того, кто ПРОШЁЛ ДАЛЬШЕ ВСЕХ
-# (ближе всех к воротам). Это классическое правило Tower Defense «первый».
+# ИЗМЕНЕНО 27.12.2026, 17:55 (решения Никиты): ПАТРОНЫ ТУРЕЛЕЙ — общий запас «Патроны» (Profile.resources.stone).
+#   Сколько выстрелов на 1 патрон: пушка, дробовик, гаусс — 1 выстрел = 1 патрон (гаусс стреляет железной болванкой);
+#   пулемёт — патрон считается «лентой» на 10 выстрелов; зенитка — на 5. Тесла (ток) и огнемёт (горючее) — бесплатно.
+#   Главная пушка, которой стреляет игрок, тоже бесплатная — чтобы без патронов не остаться совсем беззащитным.
+#   Счётчик _ammo_shots: на первом выстреле каждой «ленты» списываем 1 патрон, остальные выстрелы ленты — даром.
+# ИЗМЕНЕНО 28.12.2026 (Никита: «реже тратить, больше получать»): 1 патрон на N выстрелов.
+#   Было: пушка 1, дробовик 1, гаусс 1, пулемёт 10, зенитка 5 → набор из 4 турелей тратил 150–200 патронов в минуту.
+#   Стало: пушка и дробовик — 1 на 3, пулемёт — 1 на 50 (большая лента), зенитка — 1 на 20, гаусс — 1 на 1
+#   (болванка дорогая, а стреляет он раз в 4 с). Тот же набор теперь тратит ~35–45 в минуту стрельбы.
+const AMMO_EVERY := {Kind.CANNON: 3, Kind.MORTAR: 3, Kind.GAUSS: 1, Kind.GATLING: 50, Kind.FLAK: 20}
+static var AMMO_SPENT := 0           # сколько патронов ушло за бой (game.gd пишет в итоги и обнуляет)
+var _ammo_shots := 0
+var _no_ammo: Node3D = null          # значок «нет патронов» над турелью
+var _click_cd := 0.0
+
+
+func _take_ammo() -> bool:
+	if is_main or not AMMO_EVERY.has(kind):
+		return true
+	if Profile.ammo_free():          # ИЗМЕНЕНО 28.12.2026: нет Оружейного цеха — стреляем бесплатно (новичок)
+		_show_no_ammo(false)
+		return true
+	if _ammo_shots % int(AMMO_EVERY[kind]) == 0:
+		if int(Profile.resources.get("stone", 0)) < 1:
+			_show_no_ammo(true)
+			return false
+		Profile.resources.stone -= 1
+		AMMO_SPENT += 1
+	_ammo_shots += 1
+	_show_no_ammo(false)
+	return true
+
+
+# Значок над турелью: картинка icon_no_ammo (ЗАДАНИЕ 12 ChatGPT), а пока её нет — красная надпись.
+#   Мигает, раз в 2 с — сухой щелчок затвора («клац»).
+func _show_no_ammo(on: bool) -> void:
+	if on and _no_ammo == null:
+		var path := "res://assets/ui/icons/%s.png" % UISkin.real_name("icons/icon_no_ammo").get_file()   # ИЗМЕНЕНО 28.12.2026: реалистичная иконка
+		if ResourceLoader.exists(path):
+			var spr := Sprite3D.new()
+			spr.texture = load(path)
+			spr.pixel_size = 1.3 / 256.0
+			spr.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			spr.no_depth_test = true
+			_no_ammo = spr
+		else:
+			var lab := Label3D.new()
+			lab.text = tr("NO_AMMO")
+			lab.font_size = 64
+			lab.outline_size = 14
+			lab.modulate = Color(1.0, 0.3, 0.25)
+			lab.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			lab.no_depth_test = true
+			_no_ammo = lab
+		_no_ammo.position = Vector3(0, 3.2, 0)
+		add_child(_no_ammo)
+		var tw := _no_ammo.create_tween().set_loops()
+		tw.tween_property(_no_ammo, "scale", Vector3.ONE * 1.15, 0.35)
+		tw.tween_property(_no_ammo, "scale", Vector3.ONE, 0.35)
+	if _no_ammo:
+		_no_ammo.visible = on
+	if on:
+		_click_cd -= 0.5
+		if _click_cd <= 0.0:
+			_click_cd = 2.0
+			Effects.play_sound("click_empty")
+
+
+# ВЫБОР ЦЕЛИ (ИЗМЕНЕНО 29.12.2026; Никита: «все турели бьют самого ближнего к стене, которого могут достать»).
+#   Было: у каждой башни своё правило — обычные били «прошедшего дальше всех», снайпер (гаусс) — самого крепкого,
+#   главная — самого крепкого или ближнего к себе. Теперь у ВСЕХ одно правило: из тех, кого башня достаёт (can_hit и
+#   дальность), — тот, кому ОСТАЛОСЬ МЕНЬШЕ ВСЕГО ДО СТЕНЫ. Остаток = своя точка остановки у стены (stop_z) минус где он
+#   сейчас (z). Так честнее «прошёл больше»: у дуги стены разные зомби останавливаются на разной глубине.
 func _find_target() -> Node3D:
 	var best: Node3D = null
-	var best_progress := -1.0
+	var best_left := INF
 	var pool: Array = get_tree().get_nodes_in_group("enemies")
 	if kind == Kind.FLAK:
-		pool += get_tree().get_nodes_in_group("enemies_leaving")   # ИЗМЕНЕНО: зенитка добивает улетающих гарпий
+		pool += get_tree().get_nodes_in_group("enemies_leaving")   # зенитка добивает улетающих гарпий
 	for enemy in pool:
 		var e := enemy as Node3D
-		var walked: float = e.get("progress")  # ИЗМЕНЕНО: get() — враг теперь Node3D, а не PathFollow3D
-		if kind == Kind.GAUSS:
-			walked = e.get("hp")   # ИЗМЕНЕНО: снайпер выбирает САМОГО КРЕПКОГО (у кого больше HP)
-		if not can_hit(e):
-			continue   # ИЗМЕНЕНО: летающих видит только пулемёт
-		if _flat_dist(e.global_position) <= get_range() and walked > best_progress:
+		if not can_hit(e) or _flat_dist(e.global_position) > get_range():
+			continue
+		var left: float = _left_to_wall(e)
+		if left < best_left:
 			best = e
-			best_progress = walked
+			best_left = left
 	return best
+
+
+# Сколько метров зомби осталось до стены (до его точки остановки)
+func _left_to_wall(e: Node3D) -> float:
+	var stop = e.get("stop_z")
+	return (float(stop) if stop != null else 2.0) - e.global_position.z
+
+
+func _find_main_target() -> Node3D:   # главная башня — по тому же правилу (оставлено, если кто-то зовёт по имени)
+	return _find_target()
 
 
 # ИЗМЕНЕНО (новая функция): полоска HP под башней.
@@ -634,9 +952,22 @@ func can_hit(enemy) -> bool:
 	# ни под собой, ни в стороне. Там работает только масло.
 	if not flying and enemy.get("_at_gate"):
 		return false
+	# ИЗМЕНЕНО 29.12.2026: СЕКТОР ОБСТРЕЛА. Турель стоит на стене лицом к полю (−Z) и бьёт только вперёд: ±FIRE_ARC.
+	#   Зомби сбоку или почти у стены «за плечом» — не её цель (раньше она разворачивалась к нему чуть ли не назад).
+	#   Тесла без ствола — бьёт во все стороны.
+	if true:   # ИЗМЕНЕНО 29.12.2026: Тесла теперь тоже пушка со стволом — и у неё сектор обстрела
+		var rel := Vector2((enemy as Node3D).global_position.x - global_position.x, (enemy as Node3D).global_position.z - global_position.z)
+		if rel.length() > 0.5 and rad_to_deg(absf(atan2(rel.x, -rel.y))) > FIRE_ARC:
+			return false
 	if kind == Kind.FLAK:
 		return flying          # ИЗМЕНЕНО: зенитка — ТОЛЬКО по воздуху
-	return not flying          # ИЗМЕНЕНО (20:04): все остальные, И Гатлинг тоже, — только по земле
+	# ИЗМЕНЕНО 29.12.2026 (Никита: «пулемёт, который раскручивается, может подниматься вверх до 25 % дальности и слабо
+	#   долбить летающих гарпий»): пулемёт задирает стволы — достаёт гарпию, если она не дальше ЧЕТВЕРТИ его дальности.
+	# ИЗМЕНЕНО 29.12.2026 (Никита: «пулемёт поднимается без ограничений и стреляет по воздуху»): по гарпиям — на всю
+	#   свою дальность (было — только на четверть). Урон по ним всё так же слабее (GATLING_AIR_DAMAGE).
+	if kind == Kind.GATLING and flying:
+		return true
+	return not flying          # ИЗМЕНЕНО (20:04): все остальные — только по земле
 
 
 # ИЗМЕНЕНО (новые функции): ТОЧНОСТЬ
@@ -656,8 +987,13 @@ const CANNON_DISTANCE_PENALTY := 0.0025
 
 func get_accuracy(distance: float = -1.0) -> float:
 	var acc := minf(ACCURACY.get(kind, 1.0) + accuracy_bonus, MAX_ACCURACY)
-	if distance >= 0.0 and DISTANCE_KINDS.has(kind):
-		acc -= (CANNON_DISTANCE_PENALTY if kind == Kind.CANNON else DISTANCE_PENALTY) * distance   # дальше цель — больше разброс
+	if distance >= 0.0 and kind == Kind.CANNON:
+		acc -= CANNON_DISTANCE_PENALTY * distance   # дальше цель — больше разброс
+	# ИЗМЕНЕНО 29.12.2026 (Никита: «пулемёт бьёт на половину поля; карточки удлиняют, но тогда падает точность; когда зомби
+	#   приближаются — точность восстанавливается»). Было: −1 % за каждый метр до цели, даже вблизи. Стало: в пределах РОДНОЙ
+	#   дальности (без карточек) — без штрафа; на метрах, которые добавили карточки, — −3 % за метр. Подошёл ближе — штраф ушёл.
+	if distance >= 0.0 and kind == Kind.GATLING:
+		acc -= GATLING_FAR_PENALTY * maxf(distance - attack_range, 0.0)
 	# ИЗМЕНЕНО (20:04): ПЕРЕГРЕВ ГАТЛИНГА — раскалённые стволы «гуляют», пули летят куда попало.
 	# lerp: при heat = 0 точность обычная, при heat = 1 — 10%. Между ними — плавно.
 	if kind == Kind.GATLING:
@@ -743,7 +1079,13 @@ func _aim_at_point(point: Vector3, delta: float) -> bool:
 	var diff := wrapf(desired - _head.rotation.y, -PI, PI)
 	var max_step := deg_to_rad(turn_speed * turn_mult) * delta   # ИЗМЕНЕНО 05:15: × карты поворота
 	_head.rotation.y += clampf(diff, -max_step, max_step)
-	var yaw_ok := absf(rad_to_deg(diff)) <= aim_tolerance
+	# ИЗМЕНЕНО 29.12.2026 (Никита: «пушки со стволом стреляют только прямо, по направлению ствола; не может быть, что пушка
+	#   смотрела в другую сторону — и вдруг стреляет»). Было: «навёлся» проверялось по углу ДО поворота в этом кадре и с
+	#   допуском до 12°. Стало: по углу ПОСЛЕ поворота, и допуск не больше BARREL_TOLERANCE (кроме огнемёта и дробовика —
+	#   у них широкий конус, им допуск чуть больше).
+	var left := wrapf(desired - _head.rotation.y, -PI, PI)
+	var tol := aim_tolerance if kind in [Kind.FLAMER, Kind.MORTAR, Kind.TESLA] else minf(aim_tolerance, BARREL_TOLERANCE)
+	var yaw_ok := absf(rad_to_deg(left)) <= tol
 	if kind == Kind.FLAK:
 		return _aim_flak_pitch(to_target, max_step) and yaw_ok
 	return yaw_ok
@@ -825,23 +1167,40 @@ func _set_splash(shot) -> void:
 	shot.splash_mult = 0.8 if upgrades.has("explosive") else 0.4
 
 
+# ИЗМЕНЕНО 28.12.2026, 20:05 (Никита: «чтобы чувствовались пушки — отдача у каждой»). ОБЩАЯ ОТДАЧА ГОЛОВЫ ТУРЕЛИ.
+#   back  — на сколько метров голова отъезжает назад вдоль ствола;
+#   nod   — на сколько радиан ствол «клюёт» вверх;
+#   t_out — за сколько секунд откат (быстро — удар), t_back — за сколько возвращается (медленнее — тяжёлый механизм).
+#   Камера висит в 30 м, поэтому отдача сделана заметно сильнее, чем было (было 0.2–0.3 м — с такой высоты почти не видно).
+#   Прошлую отдачу (_kick_tw) останавливаем и начинаем от места покоя — иначе частые выстрелы «уводили» голову назад.
+var _kick_tw: Tween
+
+func _kick(back: float, nod: float, t_out: float, t_back: float) -> void:
+	if _head == null:
+		return
+	if _kick_tw and _kick_tw.is_valid():
+		_kick_tw.kill()
+	var yaw := _head.rotation.y
+	_head.position = _head_rest
+	_kick_tw = create_tween().set_parallel(true)
+	_kick_tw.tween_property(_head, "position", _head_rest + _head.transform.basis.z * back, t_out)
+	_kick_tw.tween_property(_head, "rotation:x", nod, t_out)
+	_kick_tw.chain().set_parallel(true)
+	_kick_tw.tween_property(_head, "position", _head_rest, t_back).set_trans(Tween.TRANS_SINE)
+	_kick_tw.tween_property(_head, "rotation:x", 0.0, t_back).set_trans(Tween.TRANS_SINE)
+	_head.rotation.y = yaw
+
+
 # ИЗМЕНЕНО (новая функция): ОТДАЧА + ПАР пушки.
 #   1. Голова отъезжает НАЗАД вдоль ствола (+Z в осях головы, вперёд у Godot — это -Z) на 0.3 м
 #      и одновременно «клюёт» стволом вверх (поворот вокруг X) — как настоящий откат.
 #   2. Возвращается медленнее (0.35 с), с лёгким дотягиванием — тяжёлый механизм.
 #   3. Вспышка у дула + небольшое облачко пара вперёд и маленький выдох пара сзади (клапан).
 func _cannon_kick() -> void:
-	var back := _head.transform.basis.z * 0.3
-	var tween := create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(_head, "position", _head_rest + back, 0.05)
-	tween.tween_property(_head, "rotation:x", 0.18, 0.05)
-	tween.chain().set_parallel(true)
-	tween.tween_property(_head, "position", _head_rest, 0.35).set_trans(Tween.TRANS_SINE)
-	tween.tween_property(_head, "rotation:x", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
+	_kick(0.6, 0.3, 0.05, 0.55)   # ИЗМЕНЕНО 28.12.2026, 20:05: тяжёлый откат (было 0.3 м / 0.18 рад)
 	var forward := -_head.global_transform.basis.z
 	Effects.muzzle_flash(world, _muzzle.global_position, 0.22)
-	Effects.puff(world, _muzzle.global_position, forward + Vector3.UP * 0.3, Color(0.92, 0.92, 0.95), 6, 0.18, 0.7)
+	Effects.muzzle_gas(world, _muzzle.global_position, forward, 1.0)   # ИЗМЕНЕНО 28.12.2026, 20:40: пороховые газы из ствола (было маленькое белое облачко)
 	Effects.puff(world, _head.global_position + Vector3.UP * 0.5 - forward * 0.4, Vector3.UP, Color(0.95, 0.95, 0.98), 3, 0.12, 0.6)
 
 
@@ -866,15 +1225,15 @@ func _fire_gatling(target: Node3D) -> void:
 	Effects.play_sound("gatling")
 	# ИЗМЕНЕНО: 14 рад/с (≈2 оборота в секунду) — на 60 FPS глаз ещё видит вращение
 	# (на 30 рад/с шесть стволов «стробили» и казались неподвижными)
-	_spin = 14.0
-	_shots_fired += 1
+	_shots_fired += 1   # ИЗМЕНЕНО 28.12.2026, 20:00: обороты больше не прыгают на максимум с выстрелом — их набирает разгон (_physics_process)
 	if upgrades.has("spin_up"):
 		_spin_bonus = minf(_spin_bonus + 0.05, 2.0)  # чем дольше строчит, тем быстрее (до ×2)
 	var muzzle := _muzzle.global_position + Vector3(randf_range(-0.08, 0.08), randf_range(-0.05, 0.05), 0)
 	# ИЗМЕНЕНО: пуля — светящийся трассер (жёлтая чёрточка 0.7 м), летит быстро и почти прямо
 	# ИЗМЕНЕНО: ТОЧНОСТЬ. Промах — трассер пролетает мимо (в 0.8–1.6 м от цели) и никого не ранит
 	var hit := _hits(target)
-	var shot = Effects.tracer(world, muzzle, target if hit else null, get_damage(), Color(1.0, 0.85, 0.4), 30.0, 0.05, 0.7)
+	var dmg := get_damage() * (GATLING_AIR_DAMAGE if target.get("flying") else 1.0)   # ИЗМЕНЕНО 29.12.2026: по гарпиям слабее
+	var shot = Effects.tracer(world, muzzle, target if hit else null, dmg, Color(1.0, 0.85, 0.4), 30.0, 0.05, 0.7)
 	if not hit:
 		shot.target_point = _miss_point(target.global_position + Vector3(0, 0.5, 0), 0.8, 1.6)
 		shot.miss = true
@@ -884,10 +1243,12 @@ func _fire_gatling(target: Node3D) -> void:
 	shot.piercing = upgrades.has("piercing")
 	shot.incendiary_bullet = upgrades.has("incendiary_belt") and _shots_fired % 5 == 0
 	Effects.muzzle_flash(world, _muzzle.global_position, 0.12)
-	# Пар: каждый 6-й выстрел — маленький клуб из-под стволов (паровой привод работает)
-	if _shots_fired % 6 == 0:
+	# ИЗМЕНЕНО 28.12.2026, 20:40 (Никита: «у пулемёта газы отходят сбоку, с двух сторон, чуть-чуть»): каждый 4-й выстрел —
+	#   два маленьких серых клуба из газоотвода, влево и вправо у основания стволов (раньше — белый пар раз в 6 выстрелов).
+	#   Не каждый выстрел: 11 выстрелов в секунду × 2 облачка — это лишняя нагрузка, а глаз и так видит непрерывный дымок.
+	if _shots_fired % 4 == 0:
 		var forward := -_head.global_transform.basis.z
-		Effects.puff(world, _muzzle.global_position - forward * 0.3, Vector3.UP + forward * 0.3, Color(0.93, 0.93, 0.96), 3, 0.12, 0.6)
+		Effects.side_gas(world, _muzzle.global_position - forward * 0.5, _head.global_transform.basis.x, 0.4)
 
 
 # ===============================================================
@@ -896,11 +1257,20 @@ func _fire_gatling(target: Node3D) -> void:
 # лететь t = расстояние / 26 м/с секунд → за это время гарпия сдвинется на speed·t вперёд (+Z).
 # Это называется «стрельба с упреждением». В точке встречи — разрыв: урон всем летающим в радиусе.
 # ===============================================================
+# ИЗМЕНЕНО 28.12.2026, 20:05 (Никита: «зенитка стреляет двумя»): ЗАЛП — оба ствола бьют разом, и оба откатываются.
+#   Пауза между залпами вдвое длиннее (0.4 с вместо 0.2), поэтому урон в секунду тот же.
+# ИЗМЕНЕНО 29.12.2026: стволы стреляют ПО ОЧЕРЕДИ (было — оба разом): этот выстрел — ствол _flak_next, следующий — другой.
+#   Каждый ствол откатывается сам (_flak_shot), из его дула — вспышка и газы; голова чуть дёргается в сторону выстрелившего.
+
 func _fire_flak(target: Node3D) -> void:
 	Effects.play_sound("flak")
-	# ИЗМЕНЕНО (20:04): стволы стреляют ПО ОЧЕРЕДИ: 0 → 1 → 2 → 3 → 0 …
-	var k := _flak_next
-	_flak_next = (_flak_next + 1) % maxi(_flak_barrels.size(), 1)
+	var n := maxi(_flak_barrels.size(), 1)
+	_flak_shot(target, _flak_next % n)
+	_flak_next = (_flak_next + 1) % n
+	_kick(0.08, 0.04, 0.03, 0.18)   # голова чуть вздрагивает от каждого выстрела
+
+
+func _flak_shot(target: Node3D, k: int) -> void:
 	var muzzle: Vector3 = _flak_muzzles[k].global_position if not _flak_muzzles.is_empty() else _muzzle.global_position
 	const SHELL_SPEED := 32.0   # ИЗМЕНЕНО 25.12, 00:35: 12 → 32 м/с (×2.7) — быстрые мелкие пули-трассеры
 	var flight := muzzle.distance_to(target.global_position) / SHELL_SPEED
@@ -918,15 +1288,16 @@ func _fire_flak(target: Node3D) -> void:
 	shot.flak_radius = flak_radius * 0.6
 	shot.source = _src()
 	Effects.muzzle_flash(world, muzzle, 0.18)
+	Effects.muzzle_gas(world, muzzle, muzzle - _head.global_position, 0.35)   # ИЗМЕНЕНО 28.12.2026, 20:40: газы из каждого ствола зенитки
 	if _flak_barrels.is_empty():
 		return
 	# Откат ЭТОГО ствола назад вдоль своей оси (от дула к казённику) и возврат
 	var barrel := _flak_barrels[k]
-	var back: Vector3 = (barrel.global_position - muzzle).normalized() * 0.25
+	var back: Vector3 = (barrel.global_position - muzzle).normalized() * 0.4   # ИЗМЕНЕНО 28.12.2026, 20:05: откат заметнее (0.25 → 0.4 м)
 	back = barrel.get_parent().global_transform.basis.inverse() * back   # в локальные оси головы
 	var tween := create_tween()
 	tween.tween_property(barrel, "position", _flak_rest[k] + back, 0.03)
-	tween.tween_property(barrel, "position", _flak_rest[k], 0.15).set_trans(Tween.TRANS_SINE)   # ИЗМЕНЕНО 25.12: быстрая отдача — частая стрельба
+	tween.tween_property(barrel, "position", _flak_rest[k], 0.3).set_trans(Tween.TRANS_SINE)   # ИЗМЕНЕНО 28.12.2026: возврат 0.15 → 0.3 с — откат успевает разглядеть   # ИЗМЕНЕНО 25.12: быстрая отдача — частая стрельба
 	_flak_heat[k] = minf(_flak_heat[k] + 0.055, 1.0)   # ИЗМЕНЕНО 25.12, 00:35: выстрелов в 5 раз больше → нагрев за выстрел в 5 раз меньше
 	#   # ИЗМЕНЕНО 25.12, 00:15: ещё на 15 % медленнее (0.315 → 0.274)
 	#  # ИЗМЕНЕНО 24.12, 03:15: греется на 30% медленнее (было +0.45 за выстрел)
@@ -1023,17 +1394,15 @@ func _fire_gauss(target: Node3D) -> void:
 		v.call("take_damage", dmg * (1.6 if big and upgrades.has("gauss_hunter") else 1.0), _src())
 	Effects.beam(world, from, end, Color(0.7, 0.9, 1.0), 0.12)
 	Effects.muzzle_flash(world, from, 0.35, Color(0.8, 0.95, 1.0))
+	Effects.muzzle_gas(world, from, dir, 0.5, Color(0.85, 0.9, 0.95))   # ИЗМЕНЕНО 28.12.2026, 20:40: из ствола — раскалённый воздух (светлее пороха)
 	heat = minf(heat + 0.61, 1.0)   # ИЗМЕНЕНО 25.12, 00:15: на 15 % меньше нагрев за выстрел (0.7 → 0.61)
 	#   # ИЗМЕНЕНО 24.12, 03:15: катушки греются на 30% меньше за выстрел (было сразу 1.0)
 	_since_shot = 0.0
 	# Клапаны по бокам: сильный выброс пара в обе стороны
 	var side := _head.global_transform.basis.x
 	for s in [-1.0, 1.0]:
-		Effects.puff(world, _head.global_position + Vector3(0, 0.4, 0) + side * s * 0.35, side * s + Vector3.UP * 0.3, Color(0.95, 0.95, 0.98), 8, 0.22, 1.1)
-	var back := _head.transform.basis.z * 0.55    # ИЗМЕНЕНО 26.12.2026, 15:00: отдача сильнее (0.35 → 0.55)
-	var tween := create_tween()
-	tween.tween_property(_head, "position", _head_rest + back, 0.04)
-	tween.tween_property(_head, "position", _head_rest, 0.6).set_trans(Tween.TRANS_SINE)
+		Effects.puff(world, _head.global_position + Vector3(0, 0.4, 0) + side * s * 0.35, side * s + Vector3.UP * 0.3, Color(0.95, 0.95, 0.98), 12, 0.32, 1.4)   # ИЗМЕНЕНО 28.12.2026: пар гуще и дальше (8 → 12 клубов, крупнее)
+	_kick(0.8, 0.2, 0.04, 0.8)   # ИЗМЕНЕНО 28.12.2026, 20:05: самая сильная отдача (0.55 → 0.8 м) и кивок стволом
 
 
 # ===============================================================
@@ -1061,11 +1430,18 @@ func _setup_heat() -> void:
 
 
 # ИЗМЕНЕНО (20:04): у зенитки 4 ствола — каждому свой материал-«плёнка» и свой нагрев
+# ИЗМЕНЕНО 28.12.2026, 20:00 (Никита: «зенитка — не четыре ствола, а два»): в модели 4 ствола, оставляем FLAK_BARRELS,
+#   остальные прячем. Очередь та же (выстрел каждые 0.2 с), только каждый ствол стреляет вдвое чаще и отдача видна лучше.
+const FLAK_BARRELS := 2
+
 func _setup_flak_barrels() -> void:
 	for k in 4:
 		var barrel := _model.find_child("Barrel_%d" % k, true, false) as Node3D
 		var muzzle := _model.find_child("Muzzle_%d" % k, true, false) as Node3D
 		if barrel == null or muzzle == null:
+			continue
+		if _flak_barrels.size() >= FLAK_BARRELS:
+			barrel.visible = false
 			continue
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1090,15 +1466,16 @@ const HEAT_GLOW_SPEED := 0.9
 var _heat_vis := 0.0
 var _flak_vis: Array[float] = []
 
+# ИЗМЕНЕНО 28.12.2026, 20:00 (Никита: «он становится белым — неправильно; он накаляется, становится КРАСНЫМ»):
+#   шкала без жёлто-белого конца: тёмно-красный → красный → ярко-красный с оранжевым отливом (вишнёвый жар).
+#   Плёнка видна сразу, чуть-чуть (a от 0.12) — металл у дула темнеет от стрельбы ещё до красного.
 static func heat_color(h: float) -> Color:
 	var c: Color
-	if h < 0.4:
-		c = Color(0.45, 0.04, 0.02).lerp(Color(1.0, 0.15, 0.03), h / 0.4)        # тёмно-красный → красный
-	elif h < 0.75:
-		c = Color(1.0, 0.15, 0.03).lerp(Color(1.3, 0.55, 0.08), (h - 0.4) / 0.35)  # красный → оранжевый
+	if h < 0.5:
+		c = Color(0.4, 0.05, 0.02).lerp(Color(0.95, 0.1, 0.02), h / 0.5)          # тёмно-красный → красный
 	else:
-		c = Color(1.3, 0.55, 0.08).lerp(Color(1.6, 1.25, 0.6), (h - 0.75) / 0.25)  # оранжевый → жёлто-белый
-	c.a = clampf(h * 1.1, 0.0, 0.9)
+		c = Color(0.95, 0.1, 0.02).lerp(Color(1.45, 0.28, 0.04), (h - 0.5) / 0.5)  # красный → раскалённый красный
+	c.a = 0.0 if h < 0.005 else clampf(0.12 + h * 0.8, 0.0, 0.9)
 	return c
 
 
@@ -1177,12 +1554,9 @@ func _fire_mortar(target: Node3D) -> void:
 	# ИЗМЕНЕНО: вспышка + клуб порохового дыма из стволов (мягкий, круглый — не «пиксели»)
 	var forward := -_head.global_transform.basis.z
 	Effects.muzzle_flash(world, _muzzle.global_position, 0.3, Color(1.0, 0.7, 0.3))
-	Effects.puff(world, _muzzle.global_position, forward + Vector3.UP * 0.2, Color(0.85, 0.85, 0.85), 7, 0.16, 0.7)
+	Effects.muzzle_gas(world, _muzzle.global_position, forward, 0.8)   # ИЗМЕНЕНО 28.12.2026, 20:40: газы из стволов дробовика
 	Effects.eject_shell(world, _head.global_position + Vector3.UP * 0.4, _head.global_transform.basis.x)   # ИЗМЕНЕНО 25.12, 19:30: красная гильза вбок
-	var back := _head.transform.basis.z * 0.2
-	var tween := create_tween()
-	tween.tween_property(_head, "position", _head_rest + back, 0.05)
-	tween.tween_property(_head, "position", _head_rest, 0.25)
+	_kick(0.45, 0.22, 0.04, 0.35)   # ИЗМЕНЕНО 28.12.2026, 20:05: отдача дробовика сильнее (было 0.2 м без кивка)
 
 
 # ИЗМЕНЕНО (новая функция): ОГНЕМЁТ. Каждые 0.2 сек жжёт ВСЕХ врагов в конусе перед соплом.
@@ -1221,6 +1595,89 @@ func _fire_flamer(_target: Node3D) -> void:
 			var pool = Effects.fire_patch(world, spot, get_damage() * 2.5, randf_range(0.8, 1.1), 4.0, true)
 			if pool:
 				_napalm_pools.append(pool)
+
+
+# ЭЛЕКТРИЧЕСТВО НА КАТУШКЕ (ИЗМЕНЕНО 29.12.2026, новые функции; Никита: «Тесла — чтобы что-то мигало, электрический эффект,
+#   что там электричество бьётся»). Пока Тесла стоит на стене — по верхушке катушки проскакивают короткие ломаные разряды,
+#   а светящийся шар наверху мигает.
+#   Дёшево: 12 тонких брусков-«отрезков» и ОДИН общий материал создаём один раз (_crackle_init). Раз в 0.08–0.35 с
+#   переставляем их в 1–2 новые ломаные дуги и показываем на 0.06 с. Новых узлов и материалов каждый кадр — ноль.
+const CRACKLE_SEGS := 12
+var _crackle: Array = []             # бруски-отрезки разрядов
+var _crackle_t := 0.0                # через сколько секунд следующий разряд
+var _crackle_show := 0.0             # сколько ещё секунд виден текущий
+var _orb: MeshInstance3D             # светящийся шар на верхушке
+var _orb_mat: StandardMaterial3D
+
+func _crackle_init() -> void:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.7, 0.92, 1.0)
+	mat.render_priority = 10                               # поверх дыма и тумана, как вспышки
+	for i in CRACKLE_SEGS:
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.035, 0.035, 1.0)              # длину задаём масштабом по Z
+		mi.mesh = box
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		_crackle.append(mi)
+	_orb_mat = StandardMaterial3D.new()
+	_orb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_orb_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_orb_mat.albedo_color = Color(0.55, 0.85, 1.0, 0.5)
+	_orb_mat.render_priority = 10
+	_orb = MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.11            # ИЗМЕНЕНО 29.12.2026: шар теперь на кончике излучателя пушки — меньше (было 0.22)
+	sm.height = 0.22
+	sm.radial_segments = 12
+	sm.rings = 6
+	_orb.mesh = sm
+	_orb.material_override = _orb_mat
+	_orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_orb)
+
+
+func _tesla_crackle(delta: float) -> void:
+	if _crackle.is_empty():
+		_crackle_init()
+	var top := _muzzle.global_position
+	_orb.global_position = top
+	# шар мигает: обычный «гул» (синус) + резкая вспышка в момент разряда
+	_orb_mat.albedo_color.a = 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.02) + (0.45 if _crackle_show > 0.0 else 0.0)
+	if _crackle_show > 0.0:
+		_crackle_show -= delta
+		if _crackle_show <= 0.0:
+			for mi in _crackle:
+				mi.visible = false
+	_crackle_t -= delta
+	if _crackle_t > 0.0:
+		return
+	_crackle_t = randf_range(0.08, 0.35)
+	_crackle_show = 0.06
+	var used := 0
+	for arc in randi_range(1, 2):
+		# конец дуги — случайная точка вокруг верхушки (вбок и вниз, по корпусу катушки)
+		var dir := Vector3(randf_range(-1, 1), randf_range(-1.2, 0.3), randf_range(-1, 1)).normalized()
+		var end := top + dir * randf_range(0.45, 1.0) * scale.x
+		var prev := top
+		for k in 6:
+			if used >= CRACKLE_SEGS:
+				break
+			var t := float(k + 1) / 6.0
+			var p := top.lerp(end, t) + (Vector3(randf_range(-0.12, 0.12), randf_range(-0.12, 0.12), randf_range(-0.12, 0.12)) if k < 5 else Vector3.ZERO)
+			var seg: MeshInstance3D = _crackle[used]
+			used += 1
+			var length := prev.distance_to(p)
+			if length > 0.01:
+				seg.global_position = (prev + p) * 0.5
+				seg.look_at(p, Vector3.UP if absf((p - prev).normalized().y) < 0.95 else Vector3.RIGHT)
+				seg.scale = Vector3(1, 1, length) / scale.x * scale.x
+				seg.visible = true
+			prev = p
 
 
 func _fire_tesla(first: Node3D) -> void:

@@ -3,18 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cs2i8rgvwnp8e"
-path="res://.godot/imported/hero_roxy_hero_roxy_skin.png-02bce8126aea80b390ecd3cbd42da4b2.ctex"
+path.s3tc="res://.godot/imported/hero_roxy_hero_roxy_skin.png-02bce8126aea80b390ecd3cbd42da4b2.s3tc.ctex"
+path.etc2="res://.godot/imported/hero_roxy_hero_roxy_skin.png-02bce8126aea80b390ecd3cbd42da4b2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "c3d0a433fd3a0f44524aa080a8ac78a1"
+"md5": "2e9141c8cb3d5cbaccb108c027c6b57e"
 }
 
 [deps]
 
 source_file="res://assets/models/people/hero_roxy_hero_roxy_skin.png"
-dest_files=["res://.godot/imported/hero_roxy_hero_roxy_skin.png-02bce8126aea80b390ecd3cbd42da4b2.ctex"]
+dest_files=["res://.godot/imported/hero_roxy_hero_roxy_skin.png-02bce8126aea80b390ecd3cbd42da4b2.s3tc.ctex", "res://.godot/imported/hero_roxy_hero_roxy_skin.png-02bce8126aea80b390ecd3cbd42da4b2.etc2.ctex"]
 
 [params]
 

@@ -27,7 +27,7 @@ const ABOUT := {
 	"goblin": "Fast and weak. Some run on all fours.",
 	"orc": "The bulk of the horde. Some have no legs and crawl.",
 	"cyclops": "Huge. Stops a few metres from the wall and throws chunks of concrete.",
-	"golem": "Riot armour. Very tough and slow, hits the gate hard.",
+	"golem": "Heavy body armour. Very tough and slow, hits the gate hard.",   # ИЗМЕНЕНО 28.12.2026: без «спецназа» — просто тяжёлая броня
 	"harpy": "Flies over the field and drops bombs on the towers.",
 	"catapult": "Spits acid at the towers from a distance.",
 	"trebuchet": "Swollen with acid. Bursts when it dies.",

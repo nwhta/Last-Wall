@@ -39,6 +39,7 @@ func _ready() -> void:
 	_pool_mat = StandardMaterial3D.new()
 	_pool_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_pool_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_pool_mat.render_priority = 6   # ИЗМЕНЕНО 28.12.2026, 19:00: лужа огня поверх пятен на земле
 	_pool_mat.albedo_texture = _pool_texture()
 	# ИЗМЕНЕНО 24.12, 01:30: нарисованная лужа напалма (если уже есть) вместо градиента
 	if sticky and ResourceLoader.exists("res://assets/textures/fx/fx_napalm_pool.png"):
@@ -94,6 +95,7 @@ func _particles(amount: int, life: float, emit_r: float, vel: Vector2, s0: float
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.render_priority = 10          # ИЗМЕНЕНО 28.12.2026, 19:00: языки огня и искры — поверх пятен
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if additive else BaseMaterial3D.BLEND_MODE_MIX
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.vertex_color_use_as_albedo = true

@@ -71,10 +71,10 @@ Piercing Rounds,Piercing Rounds,Бронебойные пули
 Each bullet also hits the enemy behind for 60% damage.,Each bullet also hits the enemy behind for 60% damage.,Каждая пуля задевает и врага позади (60% урона).
 Great against enemies walking in a line.,Great against enemies walking in a line.,"Отлично против врагов, идущих цепочкой."
 Build: Flak Cannon,Build: Anti-Air Gun,Построить: ПВО
-"Anti-air, 4 heavy barrels firing in turn: slow shells burst in the sky. Half of the field. Flying enemies only.","Anti-air, 4 barrels. Shells burst in the sky. Flyers only.","ПВО, 4 ствола. Снаряды рвутся в небе. Только летающие."
+"Anti-air, 4 heavy barrels firing in turn: slow shells burst in the sky. Half of the field. Flying enemies only.","Anti-air, 2 barrels firing in turn. Shells burst in the sky. Flyers only.","ПВО, 2 ствола бьют по очереди. Снаряды рвутся в небе. Только летающие."
 The answer to harpies.,The answer to flying mutants.,Ответ летучим мутантам.
 Build: Steam Gauss,Build: Railgun,Построить: Рельсотрон
-"Sniper: one bolt every 4 sec for 150 damage, whole field. Always targets the toughest enemy.",Sniper: 150 damage every 4 sec at the toughest enemy.,Снайпер: 150 урона раз в 4 сек по самому крепкому.
+"Sniper: one bolt every 4 sec for 150 damage, whole field. Always targets the toughest enemy.",Sniper: 150 damage every 4 sec at the zombie closest to the wall.,Снайпер: 150 урона раз в 4 сек по ближнему к стене.
 Golems and cyclopes fall fast.,Brutes and armored zombies fall fast.,Громилы и бронированные падают быстро.
 Proximity Fuse,Proximity Fuse,Дистанционный взрыватель
 Flak burst radius +30%.,Flak burst radius +30%.,Радиус разрыва зенитки +30%.
@@ -154,7 +154,7 @@ Wall Spikes,Wall Spikes,Шипы на стене
 Enemies hitting the wall take 8 damage per hit.,Enemies hitting the wall take 8 damage per hit.,"Враг, бьющий стену, получает 8 урона за удар."
 Punishes anyone who reaches the wall.,Punishes anyone who reaches the wall.,"Наказывает всех, кто дошёл до стены."
 Repair Crew,Repair Crew,Ремонтная бригада
-Instantly restores 300 wall HP.,Instantly restores 300 wall HP.,Сразу восстанавливает стене 300 HP.
+Instantly restores %d wall HP.,Instantly restores %d wall HP.,Сразу восстанавливает стене %d HP.
 Saves you in a tight spot.,Saves you in a tight spot.,Спасает в трудную минуту.
 Overdrive,Overdrive,Форсаж
 All towers fire 2x faster for 20 sec.,All towers fire 2x faster for 20 sec.,Все башни стреляют вдвое быстрее 20 сек.
@@ -208,9 +208,9 @@ Waves held: %d / %d,Waves held: %d / %d,Отбито волн: %d / %d
 Rewards,Rewards,Награды
 +%d global XP,+%d global XP,+%d глобального опыта
 Coins,Caps,Крышки
-Wood,Scrap,Металлолом
+Wood,Food,Еда
 Metal,Fuel,Топливо
-"Castle produced: +%d coins, +%d wood, +%d metal, +%d steam","Base produced: +%d caps, +%d scrap, +%d fuel, +%d power","База произвела: +%d крышек, +%d металлолома, +%d топлива, +%d тока"
+"Castle produced: +%d coins, +%d wood, +%d metal, +%d steam","Base produced: +%d food, +%d ammo, +%d fuel","База произвела: +%d еды, +%d патронов, +%d топлива"
 Global level %d!,Global level %d!,Глобальный уровень %d!
 The Castle is unlocked!,The Base is unlocked!,База открыта!
 Continue,Continue,Продолжить
@@ -220,7 +220,7 @@ Main menu,Main menu,Главное меню
 No free slot,No free slot,Нет свободного места
 Card not available now,Card not available now,Карта сейчас недоступна
 Artillery Cannon,Autocannon,Автопушка
-Tesla Tower,Discharger,Электроразрядник
+Tesla Tower,Tesla Tower,Башня Теслы
 Shotgun,Shotgun,Дробовик
 Flamethrower,Flamethrower,Огнемёт
 Gatling Gun,Machine Gun,Пулемёт
@@ -282,7 +282,7 @@ Cuts wood every hour.,Collects scrap every hour.,Собирает металло
 Foundry,Fuel Depot,Топливный склад
 Smelts metal every hour.,Makes fuel every hour.,Гонит топливо каждый час.
 Market,Trader,Торговец
-Trades and brings coins every hour.,Trades and brings caps every hour.,Торгует и приносит крышки каждый час.
+Trades and brings coins every hour.,Trades: brings a little fuel and food every hour.,Торгует: каждый час приносит немного топлива и еды.
 Ammo Factory,Ammo Workshop,Патронный цех
 Better shells and bullets: +5% damage for all towers per level.,Better shells and bullets: +8% damage for all turrets per level.,Лучше снаряды и пули: +8% урона всем турелям за уровень.
 Wall Workshop,Engineering Workshop,Инженерный цех
@@ -329,11 +329,11 @@ The turret turns 40% faster.,The turret turns 40% faster.,Башня повор�
 The flak turns and raises its barrels 40% faster.,The AA gun turns and raises its barrels 40% faster.,ПВО поворачивается и поднимает стволы на 40% быстрее.
 Catches fast goblins on the flanks.,Catches fast runners on the flanks.,Успевает за быстрыми бегунами по краям.
 Keeps up with diving harpies.,Keeps up with diving flyers.,Успевает за пикирующими летунами.
-Stone,Concrete,Бетон
+Stone,Ammo,Патроны
 Quarry,Concrete Plant,Бетонный завод
 Cuts stone every hour.,Makes concrete every hour.,Делает бетон каждый час.
 Home of the king and heart of the castle.,Command post and heart of the base.,Командный пункт и сердце базы.
-Power Plant,Generators,Генераторы
+Power Plant,Fuel Station,Топливная станция
 Tesla coils make electricity for the whole city. More power — faster production and faster towers.,Diesel generators power the whole base. More power — faster production and faster turrets.,Дизельные генераторы дают ток всей базе. Больше тока — быстрее производство и скорострельнее турели.
 "Power: %d%%  (the plant gives %d, the city uses %d)","Power: %d%%  (generators give %d, the base uses %d)","Ток: %d%%  (генераторы дают %d, база тратит %d)"
 Next level: the plant gives %d,Next level: generators give %d,След. уровень: генераторы дают %d
@@ -417,7 +417,7 @@ Weak spot:,Weak spot:,Уязвимость:
 Fast and weak. Some run on all fours.,Fast and weak. Some run on all fours.,Быстрый и слабый. Некоторые бегают на четвереньках.
 The bulk of the horde. Some have no legs and crawl.,The bulk of the horde. Some have no legs and crawl.,Основная масса орды. У некоторых нет ног — они ползут.
 Huge. Stops a few metres from the wall and throws chunks of concrete.,Huge. Stops a few metres from the wall and throws chunks of concrete.,Огромный. Останавливается в нескольких метрах от стены и кидает куски бетона.
-"Riot armour. Very tough and slow, hits the gate hard.","Riot armour. Very tough and slow, hits the gate hard.","В бронежилете спецназа. Очень крепкий и медленный, бьёт ворота сильно."
+"Heavy body armour. Very tough and slow, hits the gate hard.","Heavy body armour. Very tough and slow, hits the gate hard.","В тяжёлом бронежилете. Очень крепкий и медленный, бьёт ворота сильно."
 Flies over the field and drops bombs on the towers.,Flies over the field and drops bombs on the towers.,Летает над полем и сбрасывает бомбы на башни.
 Spits acid at the towers from a distance.,Spits acid at the towers from a distance.,Плюётся кислотой в башни издалека.
 Swollen with acid. Bursts when it dies.,Swollen with acid. Bursts when it dies.,"Раздут от кислоты. Лопается, когда умирает."
@@ -440,10 +440,10 @@ Raids,Raids,Вылазки
 HQ_DESC,Command post and heart of the base. No building can be higher than the HQ.,Командный пункт и сердце базы. Ни одно здание не может быть выше Штаба.
 HQ_CAP,Now other buildings can reach level %d.,Сейчас другие здания можно улучшать до уровня %d.
 NEED_HQ,Upgrade the HQ to level %d first,Сначала улучши Штаб до уровня %d
-POWER_DESC,Generators power the whole base and make fuel. More power — faster production and faster turrets.,Генераторы дают ток всей базе и гонят топливо. Больше тока — быстрее производство и скорострельнее турели.
-WORKSHOP_DESC,Per level: +170 wall HP and +8% damage for all turrets.,За уровень: +170 HP стене и +8% урона всем турелям.
-BARRACKS_DESC,A turret is ready at the start of battle (level 3: two). After each wave the wall is repaired by 5% per level. Opens Survivors.,Турель стоит уже в начале боя (на 3 уровне — две). После каждой волны стена чинится на 5% за уровень. Открывает «Выживших».
-STOREHOUSE_DESC,Collects scrap and makes concrete every hour. All base supplies are kept here.,Каждый час собирает металлолом и делает бетон. Здесь лежат все запасы базы.
+POWER_DESC,"Pumps oil and refines it into fuel; its generator powers the base. Higher level — more fuel, faster production and faster turrets.","Качает нефть и перегоняет её в топливо, а её генератор даёт ток базе. Выше уровень — больше топлива, быстрее производство и скорострельнее турели."
+WORKSHOP_DESC,Per level: +170 wall HP and +8% damage for all turrets. Repairs the wall in battle: +1 HP every 10 sec per level.,За уровень: +170 HP стене и +8% урона всем турелям. Чинит стену в бою: +1 HP каждые 10 сек за уровень.
+BARRACKS_DESC,A turret is ready at the start of battle (level 3: two). Opens Survivors.,Турель стоит уже в начале боя (на 3 уровне — две). Открывает «Выживших».
+STOREHOUSE_DESC,Holds all base supplies.,Здесь лежат все запасы базы.
 RADIO_DESC,Per level: +1 card reroll and +5% turret range. Once per battle calls an air strike. Opens Raids.,За уровень: +1 переброс карт и +5% дальности турелей. Раз за бой вызывает авиаудар. Открывает «Вылазки».
 NEED_BUILDING,Build this first: %s,Сначала построй: %s
 RAIDS_ABOUT,"Clear the rooms, choose skills, beat the bosses. Old-world parts upgrade your buildings above level 1.","Зачищай комнаты, выбирай навыки, бей боссов. Детали старого мира нужны, чтобы улучшать здания выше 1 уровня."
@@ -471,7 +471,7 @@ ULT_NAME_roxy,Turret drone,Дрон-турель
 ULT_NAME_bigjoe,Bombing run,Бомбёжка
 ULT_NAME_doc,Toxic cloud,Ядовитое облако
 ULT_NAME_hawk,Piercing shot,Выстрел насквозь
-ULT_NAME_rex,Fierce bark,Грозный лай
+ULT_NAME_rex,Bark and Volley,Лай и Залп
 ULT_SARGE,"4 seconds of fire in all directions, more than twice as fast.","4 секунды огня во все стороны, более чем вдвое быстрее."
 ULT_ROXY,Three drones fight beside her for 10 seconds.,Три дрона 10 секунд дерутся рядом с ней.
 ULT_BIGJOE,Bombs fall on the strongest zombies.,Бомбы падают на самых сильных зомби.
@@ -535,61 +535,61 @@ PART_battery,Battery,Аккумулятор
 PART_weapon,Gun part,Деталь оружия
 PART_antenna,Antenna,Антенна
 PARTS_FROM_RAIDS,Parts are found in raids.,Детали добывают в вылазках.
-SK_DAMAGE,"Bigger caliber","Калибр"
-SK_DAMAGE_T,"Bullet damage +{v}%.","Урон пуль +{v}%."
-SK_RATE,"Rate of fire","Скорострельность"
-SK_RATE_T,"Shoots {v}% faster.","Стреляет на {v}% быстрее."
-SK_SPEED,"Light boots","Лёгкие ботинки"
-SK_SPEED_T,"Runs {v}% faster.","Бегает на {v}% быстрее."
-SK_MAXHP,"Vest","Бронежилет"
+SK_DAMAGE,Bigger caliber,Калибр
+SK_DAMAGE_T,Bullet damage +{v}%.,Урон пуль +{v}%.
+SK_RATE,Rate of fire,Скорострельность
+SK_RATE_T,Shoots {v}% faster.,Стреляет на {v}% быстрее.
+SK_SPEED,Light boots,Лёгкие ботинки
+SK_SPEED_T,Runs {v}% faster.,Бегает на {v}% быстрее.
+SK_MAXHP,Vest,Бронежилет
 SK_MAXHP_T,+{v} blue hearts on top. They are lost first and do not heal.,"{v} синих сердца сверху. Теряются первыми, не лечатся."
-SK_CRIT,"Weak spot","Слабое место"
-SK_CRIT_T,"{v}% chance of double damage.","Шанс {v}% нанести двойной урон."
-SK_MULTISHOT,"Extra barrel","Ещё ствол"
-SK_MULTISHOT_T,"+{v} bullet per shot.","+{v} пуля за выстрел."
-SK_SIDE,"Fan","Веер"
+SK_CRIT,Weak spot,Слабое место
+SK_CRIT_T,{v}% chance of double damage.,Шанс {v}% нанести двойной урон.
+SK_MULTISHOT,Extra barrel,Ещё ствол
+SK_MULTISHOT_T,+{v} bullet per shot.,+{v} пуля за выстрел.
+SK_SIDE,Fan,Веер
 SK_SIDE_T,"Two more bullets to the sides, {v}% damage.","Ещё две пули по бокам, {v}% урона."
-SK_PIERCE,"Piercing","Насквозь"
-SK_PIERCE_T,"The bullet goes through {v} more zombie.","Пуля пробивает ещё {v} зомби."
-SK_RICOCHET,"Ricochet","Рикошет"
+SK_PIERCE,Piercing,Насквозь
+SK_PIERCE_T,The bullet goes through {v} more zombie.,Пуля пробивает ещё {v} зомби.
+SK_RICOCHET,Ricochet,Рикошет
 SK_RICOCHET_T,"The bullet jumps to {v} more zombie, 70% damage.","Пуля отскакивает ещё в {v} зомби, 70% урона."
-SK_FIRE,"Incendiary","Зажигательные"
+SK_FIRE,Incendiary,Зажигательные
 SK_FIRE_T,"Sets on fire: {v} damage per second, 2.5 s.","Поджигает: {v} урона в секунду, 2,5 с."
-SK_GRENADE,"Grenades","Гранаты"
-SK_GRENADE_T,"Throws a grenade every 3 s of fire (level 2: 1.7 s).","Каждые 3 с стрельбы — граната (на 2 уровне — 1,7 с)."
-SK_DRONE,"Drone","Дрон"
+SK_GRENADE,Grenades,Гранаты
+SK_GRENADE_T,Throws a grenade every 3 s of fire (level 2: 1.7 s).,"Каждые 3 с стрельбы — граната (на 2 уровне — 1,7 с)."
+SK_DRONE,Drone,Дрон
 SK_DRONE_T,"A drone shoots by itself, {v}% of your damage.","Дрон стреляет сам, {v}% твоего урона."
-SK_VAMPIRE,"Vampire","Вампир"
+SK_VAMPIRE,Vampire,Вампир
 SK_VAMPIRE_T,Every {v} kills: +1 heart.,Каждые {v} убитых: +1 сердце.
-SK_ICE,"Ice","Лёд"
-SK_ICE_T,"Slows by {v}% for 2 s (bosses: half).","Замедляет на {v}% на 2 с (боссов — вдвое слабее)."
-SK_SHOCK,"Lightning","Молния"
+SK_ICE,Ice,Лёд
+SK_ICE_T,Slows by {v}% for 2 s (bosses: half).,Замедляет на {v}% на 2 с (боссов — вдвое слабее).
+SK_SHOCK,Lightning,Молния
 SK_SHOCK_T,"Sometimes hits two more nearby, {v}% damage.","Иногда бьёт током ещё двоих рядом, {v}% урона."
-SK_SHIELD,"Shield","Щит"
-SK_SHIELD_T,"Absorbs one hit. Recharges in {v} s.","Гасит один удар целиком. Новый щит через {v} с."
-SK_MINE,"Mines","Мины"
-SK_MINE_T,"Drops a mine every {v} s while running.","На бегу роняет мину раз в {v} с."
-SK_EXECUTE,"Executioner","Палач"
-SK_EXECUTE_T,"+{v}% damage to those below 30% health.","+{v}% урона тем, у кого меньше 30% здоровья."
-SK_MEDKIT,"Medkit","Аптечка"
+SK_SHIELD,Shield,Щит
+SK_SHIELD_T,Absorbs one hit. Recharges in {v} s.,Гасит один удар целиком. Новый щит через {v} с.
+SK_MINE,Mines,Мины
+SK_MINE_T,Drops a mine every {v} s while running.,На бегу роняет мину раз в {v} с.
+SK_EXECUTE,Executioner,Палач
+SK_EXECUTE_T,+{v}% damage to those below 30% health.,"+{v}% урона тем, у кого меньше 30% здоровья."
+SK_MEDKIT,Medkit,Аптечка
 SK_MEDKIT_T,+{v} hearts right now.,Сразу +{v} сердца.
-SK_PUSH,"Push","Толчок"
-SK_PUSH_T,"Bullets push zombies back.","Пули отталкивают зомби."
-SK_RAGE,"Rage","Ярость"
+SK_PUSH,Push,Толчок
+SK_PUSH_T,Bullets push zombies back.,Пули отталкивают зомби.
+SK_RAGE,Rage,Ярость
 SK_RAGE_T,4 hearts or fewer: shoots {v}% faster.,Осталось 4 сердца или меньше — стреляет на {v}% быстрее.
-SK_ARMOR,"Steel plate","Стальная пластина"
+SK_ARMOR,Steel plate,Стальная пластина
 SK_ARMOR_T,{v}% chance that a hit takes nothing.,"Шанс {v}%, что удар не отнимет сердце."
-SK_MAGNET,"Experience","Опыт"
-SK_MAGNET_T,"+{v}% XP.","Опыта на {v}% больше."
-SK_DASH,"Adrenaline","Адреналин"
-SK_DASH_T,"After a wound runs {v}% faster for 1.5 s.","После раны 1,5 с бежит на {v}% быстрее."
-SK_POISON,"Poison","Яд"
-SK_POISON_T,"{v} damage per second for 5 s.","{v} урона в секунду, 5 с."
-SK_BURST,"Explosive tips","Разрывные"
-SK_BURST_T,"{v}% chance that a hit explodes.","Шанс {v}%, что попадание взорвётся."
-SK_LUCK,"Luck","Удача"
-SK_LUCK_T,"Parts and medkits {v}% more often.","Детали и аптечки на {v}% чаще."
-SK_SECOND,"Second wind","Второе дыхание"
+SK_MAGNET,Experience,Опыт
+SK_MAGNET_T,+{v}% XP.,Опыта на {v}% больше.
+SK_DASH,Adrenaline,Адреналин
+SK_DASH_T,After a wound runs {v}% faster for 1.5 s.,"После раны 1,5 с бежит на {v}% быстрее."
+SK_POISON,Poison,Яд
+SK_POISON_T,{v} damage per second for 5 s.,"{v} урона в секунду, 5 с."
+SK_BURST,Explosive tips,Разрывные
+SK_BURST_T,{v}% chance that a hit explodes.,"Шанс {v}%, что попадание взорвётся."
+SK_LUCK,Luck,Удача
+SK_LUCK_T,Parts and medkits {v}% more often.,Детали и аптечки на {v}% чаще.
+SK_SECOND,Second wind,Второе дыхание
 SK_SECOND_T,Once per raid you rise with {v} hearts.,Раз за вылазку встаёшь с {v} сердцами.
 ROOM_N,Floor %d · room %d / %d,Этаж %d · комната %d / %d
 STAGE_N,Floor %d,Этаж %d
@@ -630,3 +630,90 @@ RAID_PICK,Who goes?,Кто идёт?
 RAID_RANK,Difficulty %d: enemies are stronger by %d%%,Сложность %d: враги сильнее на %d%%
 RAID_CAPS,Caps,Крышки
 ROOM_HEAL,Floor %d · medical post,Этаж %d · медпост
+ON,ON,ВКЛ
+OFF,OFF,ВЫКЛ
+RES_TIP_GOLD,"Main currency: buildings, shop and trader. Earned in battles and raids.","Главная валюта: стройка, магазин, торговец. Даются за бой и вылазки."
+RES_TIP_WOOD,Food for the Barracks and heroes. Made by the Farm outside the wall.,Еда — на Казарму и героев. Её растит Ферма за стеной.
+RES_TIP_STONE,Ammo for turret upgrades. Made by the Gunworks; combos in battle give ammo too.,"Патроны — на улучшение турелей. Их делает Оружейный цех, а в бою серии убийств дают ещё."
+RES_TIP_METAL,"Fuel for buildings, the shop and sorties. Pumped by the Power Plant.","Топливо — на постройку зданий, магазин и вылазки. Его гонят Генераторы."
+RES_TIP_POWER,How much power the base has. More power — faster production and faster turrets. Below 30% everything slows down.,Сколько тока хватает базе. Больше тока — быстрее производство и скорострельнее турели. Меньше 30% — всё замедляется.
+Combo bonus: +%d coins,Combo bonus: +%d coins,Бонус за серии: +%d крышек
+Farm,Farm,Ферма
+Gunworks,Gunworks,Оружейный цех
+FARM_DESC,"Grows food outside the wall. If zombies break through in battle, they trample the fields and the farm stops growing for 45–60 minutes.","Растит еду за стеной. Если в бою зомби прорвут стену — потопчут поля, и ферма 45–60 минут не растит еду."
+GUNWORKS_DESC,Makes ammo every hour.,Каждый час делает патроны.
+Combo bonus: +%d ammo,Combo bonus: +%d ammo,Бонус за серии: +%d патронов
+Zombies trampled the farm: −%d food,Zombies trampled the farm: −%d food,Зомби потоптали ферму: −%d еды
+Sortie: −%d%% threat (%d fuel),Sortie: −%d%% threat (%d fuel),Вылазка: −%d%% угрозы (%d топлива)
+Zombies trampled the farm!,Zombies trampled the farm!,Зомби потоптали ферму!
+The farm won't grow food for %d min,The farm won't grow food for %d min,Ферма не растит еду %d мин
+Farm trampled: %d min,Fields trampled: %d min left,Поля потоптаны: ещё %d мин
+RAID_RATION,Ration: %d food (you have %d),Паёк: %d еды (есть %d)
+RAID_HUNGRY_WARN,Not enough food — the hero goes hungry: −15% speed and fire rate,Еды не хватает — герой пойдёт голодным: −15 % к бегу и стрельбе
+RAID_HUNGRY_SAY,Hungry! −15% speed and fire rate,Голоден! −15 % к бегу и стрельбе
+Build: Gauss Cannon,Build: Gauss Cannon,Построить: Гаусс-пушка
+One Gauss Cannon,One Gauss Cannon,Гаусс-пушка
+Gauss Cannon,Gauss Cannon,Гаусс-пушка
+Build: Tesla Tower,Build: Tesla Tower,Построить: Башня Теслы
+One Tesla Tower,One Tesla Tower,Башня Теслы
+BUILD_TESLA_DESC,Lightning jumps from zombie to zombie (up to 3) within 12 m. Uses no ammo — runs on power. Only one per castle.,Молния перескакивает с зомби на зомби (до 3) в радиусе 12 м. Патронов не тратит — работает на токе. Одна на крепость.
+BUILD_TESLA_WHY,Keeps fighting when the ammo runs out.,"Стреляет, даже когда кончились патроны."
+NO_AMMO,NO AMMO,НЕТ ПАТРОНОВ
+Ammo spent: %d,Ammo spent: %d,Потрачено патронов: %d
+HARVEST_GOOD,Good harvest! The farm grows 25% more food for 3 hours.,Хороший урожай! 3 часа ферма растит на 25 % больше еды.
+HARVEST_BAD,Poor harvest… The farm grows 20% less food for 3 hours.,Плохой урожай… 3 часа ферма растит на 20 % меньше еды.
+TRADER_ARRIVED,A trader has arrived! He'll stay for 40 minutes.,Приехал торговец! Пробудет 40 минут.
+TRADER_BUTTON,Trader (%d min),Торговец (%d мин)
+TRADER_TITLE,The trader offers a deal,Торговец предлагает обмен
+TRADER_GIVE,You give:,Отдаёшь:
+TRADER_TAKE,You get:,Получаешь:
+TRADER_BUY,Trade,Обменять
+TRADER_LATER,Later,Позже
+TRADER_DONE,Deal! The trader is packing up.,По рукам! Торговец собирается в путь.
+PART_ANY,random part,случайная деталь
+FIND_RES,The farm workers found +%d %s!,Работники фермы нашли +%d: %s!
+FIND_PART,The farm workers found a part: %s!,Работники фермы нашли деталь: %s!
+CRATE_GOT,Helicopter crate: +%d fuel!,Ящик с вертолёта: +%d топлива!
+CRATE_EMPTY,The crate is empty — today's gifts are used up.,Ящик пустой — подарки на сегодня закончились.
+Ammo,ammo,патронов
+Ammo taken from soldiers: +%d,Ammo taken from soldiers: +%d,Патроны с зомби-солдат: +%d
+AMMO_FREE_HINT,"Ammo is free until you build the Gunworks","Патроны бесплатны, пока не построен Оружейный цех"
+AMMO_NOW_SPENT,"Gunworks built! Turrets now use ammo — it makes 1000 an hour.","Оружейный цех построен! Теперь турели тратят патроны — цех делает 1000 в час."
+Help,Help,Помощь
+HELP_TAB_BATTLE,Battle,Бой
+HELP_TAB_TURRETS,Turrets,Турели
+HELP_TAB_ZOMBIES,Zombies,Зомби
+HELP_TAB_BASE,Base,База
+HELP_TAB_RES,Resources,Ресурсы
+HELP_TAB_RAIDS,Raids,Вылазки
+HELP_B_GOAL,Hold the wall. Zombies come in waves down the road; survive all waves of the map and it is cleared.,Удержи стену. Зомби идут волнами по дороге; продержись все волны карты — и она пройдена.
+HELP_B_XP,Killed zombies give experience. Each new level lets you pick one of several cards: a new turret on the wall or an upgrade for the turrets you have.,За убитых зомби даётся опыт. На каждом новом уровне выбираешь одну из карт: новую турель на стену или улучшение уже стоящих.
+HELP_B_MAIN,The main tower in the centre fires on its own at the zombie closest to the wall. Hold your finger on the field to take manual control and aim it wherever you want; let go — it goes back to automatic.,Главная башня в центре сама стреляет в зомби, который ближе всех к стене. Держи палец на поле — берёшь ручное управление и целишься куда хочешь; отпустил — она снова стреляет сама.
+HELP_B_AIR,Air strike: the Radio Tower calls it once per battle. Press the button — it hits every zombie on the field.,"Авиаудар: его вызывает Радиовышка, раз за бой. Нажми кнопку — удар накроет всех зомби на поле."
+HELP_B_SPEED,The ×1 / ×2 button speeds the battle up. The red button at the top opens options and this help; the battle pauses.,Кнопка ×1 / ×2 ускоряет бой. Красная кнопка наверху открывает настройки и эту помощь — бой встаёт на паузу.
+HELP_B_CAMERA,Two fingers move and zoom the camera. Press and hold a turret to see its stats and upgrades.,Двумя пальцами двигаешь и приближаешь камеру. Зажми турель — увидишь её характеристики и улучшения.
+HELP_B_AMMO,"Turrets use ammo. Until the Gunworks is built, ammo is free (∞ at the top). Army zombies (shield bearers, soldiers) drop ammo when killed.","Турели тратят патроны. Пока не построен Оружейный цех, патроны бесплатные (вверху ∞). Армейские зомби (щитовики, солдаты) роняют патроны."
+HELP_B_LOSE,"If the wall's HP drops to zero, the battle is lost and zombies break into the fields: the farm stops growing for a while (not in your first 3 days).","Если HP стены упадёт до нуля — бой проигран, зомби прорываются к полям: ферма на время перестаёт расти (в первые 3 дня — нет)."
+HELP_T_INTRO,"Turrets stand on the wall and fire on their own. Each kind is good against different zombies; cards upgrade damage, range, fire rate and more.","Турели стоят на стене и стреляют сами. Каждая хороша против своих зомби; карты улучшают урон, дальность, скорострельность и другое."
+HELP_T_CANNON,"Heavy shells over the whole field, damage in an area. The main tower is a cannon.","Тяжёлые снаряды на всё поле, урон по площади. Главная башня — пушка."
+HELP_T_GATLING,Fast stream of bullets. Mows down weak zombies and can hit flyers.,"Быстрая очередь пуль. Косит слабых зомби, достаёт летающих."
+HELP_T_SHOTGUN,A spread of pellets at short range — strong against the crowd at the wall.,Сноп дроби вблизи — силён против толпы у стены.
+HELP_T_FLAMER,Sets the ground on fire close to the wall; burning zombies keep losing HP.,Поджигает землю у стены; горящие зомби теряют HP.
+HELP_T_TESLA,Lightning that jumps from one zombie to the next.,"Молния, которая перескакивает с зомби на зомби."
+HELP_T_FLAK,Anti-air: shoots down flying zombies and the ones flying away.,"Зенитка: сбивает летающих, в том числе улетающих."
+HELP_T_GAUSS,Sniper over the whole field; picks the toughest target and pierces armour.,Снайпер на всё поле: выбирает самую крепкую цель и пробивает броню.
+HELP_Z_INTRO,Who comes at the wall and what beats them. The Lab bestiary shows exact numbers for zombies you have met.,"Кто идёт на стену и чем его бить. Точные цифры — в бестиарии Лаборатории для тех, кого ты уже встречал."
+HELP_BASE_INTRO,Buildings produce resources and make you stronger in battle. Tap a building to upgrade it; no building can be higher than the HQ.,"Здания дают ресурсы и усиливают в бою. Нажми на здание, чтобы улучшить; выше Штаба ни одно здание не поднимется."
+HELP_R_FOOD,Food — grown by the Farm. Needed for building and for survivors.,Еда — растит Ферма. Нужна на стройку и выжившим.
+HELP_R_AMMO,Ammo — the Gunworks makes 1000 per hour; army zombies drop more. Turrets spend it in battle.,"Патроны — Оружейный цех делает 1000 в час, ещё роняют армейские зомби. Турели тратят их в бою."
+HELP_R_FUEL,Fuel — made by the generators. Needed for buildings and raids.,Топливо — делают генераторы. Нужно на здания и вылазки.
+HELP_R_CAPS,Caps — the money of the new world. Spent on buildings and in the shop.,Крышки — деньги нового мира. Тратятся на здания и в магазине.
+HELP_R_THREAT,Threat (the round gauge at the base) grows every day. High threat brings bigger hordes but bigger rewards. Tap the gauge to send a sortie and lower it.,"Угроза (круглый датчик на базе) растёт каждый день. Высокая угроза — орды больше, но и награда больше. Нажми на датчик — вылазка снизит угрозу."
+HELP_RAID_HEROES,Raids are opened by the Radio Tower. Pick a survivor and lead them through rooms; survivors grow stronger from raid to raid.,Вылазки открывает Радиовышка. Выбери выжившего и веди его по комнатам; выжившие растут от вылазки к вылазке.
+HELP_RAID_BOSS,At the end of a raid waits a boss. Bosses drop tokens that raise survivor levels.,"В конце вылазки ждёт босс. Боссы дают жетоны, за которые выжившие растут в уровне."
+Level %d,Level %d,Уровень %d
++%d XP,+%d XP,+%d опыта
+New level: %d!,New level: %d!,Новый уровень: %d!
+Remove turret,Remove turret,Убрать турель
+"Sure? Tap again","Sure? Tap again","Точно? Нажми ещё раз"
+Turret removed — the slot is free,Turret removed — the slot is free,Турель убрана — место свободно

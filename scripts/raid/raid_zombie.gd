@@ -40,7 +40,12 @@ const STATS := {
 	"boss6":     {"body": "golem", "hp": 5800.0, "speed": 1.2, "dmg": 22.0, "r": 1.05, "xp": 0.0, "cost": 0.0, "stage": 9},     # ПРЕСС: прыжок с ударной волной, плиты
 	"boss9":     {"body": "trebuchet", "hp": 5000.0, "speed": 0.9, "dmg": 20.0, "r": 1.1, "xp": 0.0, "cost": 0.0, "stage": 9},  # МАТКА: кладки яиц, спираль слизи
 }
-const JUMPERS := ["leaper", "boss6", "boss7"]     # кто не бежит рывком, а прыгает по дуге
+const JUMPERS := ["leaper", "boss6", "boss7"]
+# ИЗМЕНЕНО 26.12.2026, 19:50: кто умеет перелезать через ящики и бочки (как в обычном бою). Громилы, щитоносцы, артиллерия и боссы — обходят.
+const CLIMBERS := ["goblin", "orc", "bomber", "toxic", "slasher", "spewer", "thrower", "screamer"]
+var _hop := {}                      # перелезает: {phase, t, p0, p1, p2}; пусто — обычный шаг
+var _hop_cd := 0.0                  # пауза между попытками
+var _hop_go := Vector3.ZERO         # идёт прямо к ящику, через который решил перелезть     # кто не бежит рывком, а прыгает по дуге
 const TINTS := {"leaper": Color(0.7, 0.3, 0.9, 0.12), "bomber": Color(1.0, 0.45, 0.05, 0.08), "toxic": Color(0.35, 1.0, 0.1, 0.13),
 	"riot": Color(0.1, 0.15, 0.3, 0.3), "screamer": Color(1.0, 0.9, 0.85, 0.1), "juggernaut": Color(0.12, 0.12, 0.14, 0.35), "slasher": Color(0.6, 0.05, 0.05, 0.12), "gunner": Color(0.2, 0.28, 0.12, 0.25),
 	"mortar": Color(0.35, 0.2, 0.08, 0.2), "spewer": Color(0.5, 0.75, 0.1, 0.15), "thrower": Color(0.35, 0.35, 0.35, 0.2),
@@ -67,25 +72,43 @@ var _strike := 0.0                 # пауза между ударами вбл
 
 
 # Характеристики ставим ДО add_child: enemy.gd в _ready() уже читает kind
+# ИЗМЕНЕНО 28.12.2026 (задание 14): у каждого босса своя 3D-модель из листа ChatGPT (char_boss_*).
+const CUBE_RAID := {"goblin": "Бегун", "orc": "Заражённый", "catapult": "Плевун", "leaper": "Прыгун", "bomber": "Подрывник",
+	"cyclops": "Громила", "trebuchet": "Раздутый", "toxic": "Токсичный", "riot": "Щитовик\n(щит)", "screamer": "Крикун",
+	"juggernaut": "Джаггернаут\n(щит)", "slasher": "Потрошитель", "thrower": "Метатель", "gunner": "Стрелок", "spewer": "Блевун",
+	"mortar": "Миномётчик", "nest": "Гнездо", "boss1": "БОСС: Бригадир", "boss2": "БОСС: Химик", "boss3": "БОСС: Печь",
+	"boss4": "БОСС: Мясник", "boss5": "БОСС: Электрик", "boss6": "БОСС: Пресс", "boss7": "БОСС: Вожак", "boss8": "БОСС: Сапёр",
+	"boss9": "БОСС: Матка"}
+const BOSS_MODELS := {"boss1": "boss_foreman", "boss2": "boss_chemist", "boss3": "boss_furnace", "boss4": "boss_butcher",
+	"boss5": "boss_electric", "boss6": "boss_press", "boss7": "boss_alpha", "boss8": "boss_sapper", "boss9": "boss_mother"}
+
 func setup(k: String, r: Node3D, power: float) -> void:
 	variant = k
 	kind = STATS[k].body
 	is_boss = k.begins_with("boss")
+	toy_model = BOSS_MODELS.get(k, "")
+	cube_name = CUBE_RAID.get(k, "")     # ИЗМЕНЕНО 28.12.2026: подпись куба-заглушки
+	if is_boss:
+		cube_color = Color(0.6, 0.1, 0.1)
 	raid = r
 	world = r
 	var s: Dictionary = STATS[k]
 	max_hp = s.hp * power
 	hp = max_hp
 	# ИЗМЕНЕНО: +12 % всем (зал стал больше) и понемногу быстрее с каждой комнатой и сложностью, но не больше чем на треть
-	speed = s.speed * 1.12 * minf(1.0 + 0.004 * r.rooms_done + 0.03 * Profile.raid_rank, 1.33)
-	body_r = s.r
+	speed = s.speed * 1.12 * 0.8 * 0.7 * minf(1.0 + 0.004 * r.rooms_done + 0.03 * Profile.raid_rank, 1.33)   # ИЗМЕНЕНО 28.12.2026: × 0.7 на время теста (Никита)
+#   # ИЗМЕНЕНО 27.12.2026, 01:20 (План 4, п.10): ×0.8 — зомби на 20% медленнее
+	body_r = s.r * 0.8                          # ИЗМЕНЕНО 26.12.2026, 20:00: фигура меньше — и «тело» для попаданий чуть меньше
 	_dmg = s.dmg * (1.0 + (power - 1.0) * 0.5)
 	_think = randf_range(1.2, 2.6)
 
 
 func _ready() -> void:
 	super()                                     # super() — сначала сделать всё, что делает enemy.gd
-	scale = Vector3.ONE * SIZES.get(variant, 1.0)
+	scale = Vector3.ONE * SIZES.get(variant, 1.0) * 0.7   # ИЗМЕНЕНО 26.12.2026, 20:00: на 30 % меньше, как и герой
+	if (_toy or _tchar) and is_boss:
+		scale *= 1.6 if toy_model == "" else 1.25   # ИЗМЕНЕНО 28.12.2026: своя модель босса и так крупная (рост 2.6 м)               # ИЗМЕНЕНО 27.12.2026: босс-картинка заметно крупнее обычных (раньше его выделяла раскраска модели)
+	_sheet_skin()
 	_flank = randf_range(-0.75, 0.75)
 	_dress()
 	_overlay.albedo_color = _current_color()
@@ -106,6 +129,36 @@ var _shield: Node3D
 
 # ПОХОДКИ в вылазке свои: ползуны из обычного боя (0.3 м/с) здесь только тянули бы время. Каждый седьмой заражённый
 #   ползёт, но бодро, каждый пятый — шатается.
+# ИЗМЕНЕНО 26.12.2026, 21:20 (Никита: «модели врагов и боссов по листам ChatGPT»). Своя раскраска вида — по его листу:
+#   assets/textures/zombie_skins/<вид>_<номер поверхности>.png (печёт tools/bake_zombies.py). Скелет и анимации — общие.
+#   Материал делаем один на вид и поверхность (static) — тысяча зомби не плодит тысячу материалов.
+static var _skin_mats := {}
+
+func _sheet_skin() -> void:
+	if _toy or _tchar:             # ИЗМЕНЕНО 27.12.2026: зомби-картинка — раскраска невидимой модели не нужна
+		return
+	if not ResourceLoader.exists("res://assets/textures/zombie_skins/%s_0.png" % variant):
+		return
+	for node in find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null or mi.get_parent() == self or not mi.mesh is ArrayMesh:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var path := "res://assets/textures/zombie_skins/%s_%d.png" % [variant, i]
+			if not ResourceLoader.exists(path):
+				continue
+			var key := "%s/%s/%d" % [variant, mi.name, i]
+			if not _skin_mats.has(key):
+				var src := mi.get_active_material(i) as StandardMaterial3D
+				if src == null:
+					continue
+				var m := src.duplicate() as StandardMaterial3D
+				m.albedo_texture = load(path)
+				m.albedo_color = Color.WHITE                   # цвета уже в рисунке, старый оттенок не нужен
+				_skin_mats[key] = m
+			mi.set_surface_override_material(i, _skin_mats[key])
+
+
 func _skinned_variant() -> void:
 	if variant != "orc":
 		return
@@ -119,7 +172,17 @@ func _skinned_variant() -> void:
 
 
 # «ОДЕЖДА»: по силуэту и цвету сразу видно, кто это. Пока нет моделей по листам ChatGPT — навешиваем детали на общую модель.
+# ИЗМЕНЕНО 28.12.2026, 21:15: в вылазке кубы-заглушки по общему переключателю (в бою — свой, см. enemy.gd)
+func _use_cube() -> bool:
+	return Style.PLACEHOLDER
+
+
 func _dress() -> void:
+	# ИЗМЕНЕНО 27.12.2026, 22:20 (Никита: «перенесём всё на те же картинки»): у зомби-картинки снаряжения из 3D-деталей
+	#   (каски, щиты, баллоны) нет — оно было бы пришито к невидимому скелету и висело бы в воздухе рядом с картинкой.
+	#   Вид различаем оттенком (TINTS) и размером (SIZES), а боссов — ещё и размером ×2 и цветной вспышкой.
+	if (_toy or _tchar or Style.PLACEHOLDER) and variant not in ["riot", "juggernaut"]:   # щит оставляем: он не украшение — держит выстрелы спереди
+		return
 	match variant:
 		"bomber":                                   # красный баллон на спине
 			_wear("Spine2", CylinderMesh.new(), Vector3(0.3, 0.55, 0.3), Vector3(0, 0.05, -0.28), Color(0.9, 0.12, 0.05), 0.7)
@@ -146,6 +209,12 @@ func _dress() -> void:
 		"nest":                                     # тело прячем, вместо него — нарост из пузырей
 			for m in _model.find_children("*", "MeshInstance3D", true, false):
 				m.visible = false
+			# ИЗМЕНЕНО 28.12.2026, 19:25 (задание 16): есть модель гнезда из листа ChatGPT — ставим её (≈1.6 м в ширину)
+			#   вместо шаров. Нет модели — шары, как раньше.
+			if ResourceLoader.exists("res://assets/models/real/real_nest.glb"):
+				var nest_m: Node3D = preload("res://scripts/castle/sheet_building.gd").real("real_nest", 1.6)
+				add_child(nest_m)
+				return
 			for at in [[0.0, 0.3, 0.0, 1.5], [0.5, 0.35, 0.2, 0.8], [-0.5, 0.3, 0.1, 0.9], [0.1, 0.3, -0.55, 0.8], [0.0, 0.85, 0.05, 0.75], [-0.15, 0.4, 0.55, 0.7]]:
 				_gear(SphereMesh.new(), Vector3(at[3], at[3] * 0.85, at[3]), Vector3(at[0], at[1], at[2]), Color(0.42, 0.12, 0.14), 0.0)
 			for at in [Vector3(0.3, 0.75, 0.35), Vector3(-0.35, 0.65, 0.4), Vector3(0.0, 1.2, 0.2), Vector3(0.45, 0.6, -0.2)]:
@@ -242,6 +311,8 @@ func _pace() -> float:
 func _physics_process(delta: float) -> void:
 	_time += delta
 	if _dead:
+		if position.y > 0.0:                    # убили наверху ящика — тело сползает на пол, а не висит в воздухе
+			position.y = maxf(position.y - delta * 3.5, 0.0)
 		return
 	_chill_t -= delta
 	_haste -= delta
@@ -271,6 +342,12 @@ func _physics_process(delta: float) -> void:
 		if _intro_t <= 0.0:
 			_play(_walk_anim, 0.3)
 		return
+	if not _hop.is_empty():
+		_hop_step(delta)
+		return
+	_hop_cd -= delta
+	if raid.ai_mode and _ai_tick(delta):        # ИЗМЕНЕНО 26.12.2026, 23:00 (План 3): «мозг» склада. true — сам походил, бежать на героя не надо
+		return
 	var hero: Vector3 = raid.aim()              # ИЗМЕНЕНО 26.12.2026, 15:08: на приманку, если она стоит
 	var to := Vector3(hero.x - position.x, 0, hero.z - position.z)
 	var dist := to.length()
@@ -279,7 +356,7 @@ func _physics_process(delta: float) -> void:
 		_dash_left -= delta
 		if variant in JUMPERS:                  # прыжок: по дуге вверх и вниз (синус), и ящики ему не помеха
 			position += _dash * delta
-			position.x = clampf(position.x, -raid.room.HALF_X + 0.5, raid.room.HALF_X - 0.5)
+			position.x = clampf(position.x, -raid.room.half_x + 0.5, raid.room.half_x - 0.5)
 			position.z = clampf(position.z, -raid.room.rows + 0.5, -0.5)
 			position.y = 1.7 * sin(PI * clampf(_dash_left / LEAP, 0.0, 1.0))
 			if _dash_left <= 0.0:
@@ -333,7 +410,10 @@ func _physics_process(delta: float) -> void:
 	if _strike > 0.55:                          # ещё машет рукой — не скользить по полу
 		return
 	# ШАГ: направление подсказывает комната (в обход ящиков), плюс расталкивание с соседями
-	var dir: Vector3 = raid.room.step_to_hero(position, hero)
+	_hop_go = Vector3.ZERO
+	if _hop_cd <= 0.0 and variant in CLIMBERS and _try_hop(hero):
+		return
+	var dir: Vector3 = _hop_go if _hop_go != Vector3.ZERO else raid.room.step_to_hero(position, hero)
 	var sees: bool = raid.room.sees(position, hero)
 	# ОКРУЖЕНИЕ: видит героя издалека — идёт не прямо, а по своей дуге. Ближе 2.5 м сворачивает на него.
 	if sees and dist > 2.5 and variant in ["goblin", "orc", "leaper", "bomber", "toxic", "slasher", "spewer"]:
@@ -366,6 +446,87 @@ func _physics_process(delta: float) -> void:
 	_animate_walk(_pace() * delta)
 
 
+# РЕШИТЬ, ЛЕЗТЬ ЛИ. Смотрим на клетку прямо по направлению к герою (по большей оси). Если там ящик или бочка,
+#   а за ней свободно и путь оттуда короче хотя бы на 3 шага, чем обходить, — перелезаем. Иначе идём в обход.
+func _try_hop(hero: Vector3) -> bool:
+	_hop_cd = 0.3                                          # проверяем не каждый кадр
+	var room = raid.room
+	var c: Vector2i = room.cell_of(position)
+	var to := hero - position
+	var d := Vector2i(signi(to.x), 0) if absf(to.x) > absf(to.z) else Vector2i(0, -signi(to.z))   # ряды растут к дальней стене (−z)
+	# ищем ящик в 1–3 клетках прямо по пути к герою; до него должно быть свободно
+	var mid: Vector2i = c + d
+	var gap := 0
+	while gap < 3 and room.climb_height(mid) < 0.0 and room.path_len(mid) < 999:
+		mid += d
+		gap += 1
+	var h: float = room.climb_height(mid)
+	if h < 0.0:
+		return false
+	# ящики стоят и рядами: идём по крышкам до 3 клеток подряд, спрыгиваем на первую свободную
+	var tops: Array = [room.cell_pos(mid) + Vector3(0, h, 0)]
+	var far: Vector2i = mid + d
+	while room.climb_height(far) > 0.0 and tops.size() < 3:
+		tops.append(room.cell_pos(far) + Vector3(0, room.climb_height(far), 0))
+		far += d
+	if room.path_len(far) + gap + tops.size() + 2 > room.path_len(c):   # через ящик не короче обхода — незачем лезть
+		return false
+	if gap > 0 or room.cell_pos(mid).distance_to(Vector3(position.x, 0, position.z)) > 1.1:
+		_hop_go = Vector3(d.x, 0, -d.y)                    # решил лезть, но ящик ещё впереди — идём к нему прямо, не в обход
+		_hop_cd = 0.0
+		return false
+	_hop = {"phase": "squat", "t": 0.0, "p0": position, "p1": tops[0], "tops": tops, "i": 0, "p2": room.cell_pos(far), "h": h}
+	_look(to, 1.0)
+	return true
+
+
+# САМ ПРЫЖОК: присел → дуга на верх предмета → постоял, пригнувшись → дуга вниз → приземлился на согнутые ноги.
+#   Высота дуги — от высоты предмета, поэтому на бочку прыжок ниже, чем на высокий ящик.
+func _hop_step(delta: float) -> void:
+	var c := _hop
+	c.t += delta
+	var T: float = {"squat": 0.16, "up": 0.38, "top": 0.18 if c.tops.size() == 1 else 0.32, "down": 0.34, "land": 0.14}[c.phase]
+	var k: float = clampf(c.t / T, 0.0, 1.0)
+	match c.phase:
+		"squat":
+			_model.position.y = -0.18 * k
+		"up":
+			_model.position.y = -0.18 * (1.0 - k)
+			var flat: Vector3 = c.p0.lerp(Vector3(c.p1.x, 0, c.p1.z), k)
+			position = Vector3(flat.x, lerpf(c.p0.y, c.p1.y, k) + sin(k * PI) * 0.45, flat.z)
+		"top":                                             # идёт по крышкам; между ящиками разной высоты — шаг вверх/вниз
+			var a: Vector3 = c.tops[c.i]
+			var b: Vector3 = c.tops[mini(c.i + 1, c.tops.size() - 1)]
+			position = a.lerp(b, k)
+			_animate_walk(_pace() * delta * 0.6)
+			if k >= 1.0 and c.i + 1 < c.tops.size() - 1:
+				c.i += 1
+				c.t = 0.0
+				return
+			if k >= 1.0:
+				c.p1 = b
+		"down":
+			var flat2: Vector3 = Vector3(c.p1.x, 0, c.p1.z).lerp(c.p2, k)
+			position = Vector3(flat2.x, lerpf(c.p1.y, 0.0, k * k) + sin(k * PI) * 0.25, flat2.z)
+		"land":
+			position.y = 0.0
+			_model.position.y = -0.2 * sin(k * PI)
+	if k < 1.0:
+		return
+	var order := ["squat", "up", "top", "down", "land"]
+	var i := order.find(c.phase)
+	if c.phase == "up":
+		Effects.play_sound("bite")                             # топнул по крышке ящика
+	if i + 1 >= order.size():
+		_model.position.y = 0.0
+		position = raid.room.push_out(Vector3(position.x, 0, position.z), _wall_r())
+		_hop = {}
+		_hop_cd = 1.5
+		return
+	c.phase = order[i + 1]
+	c.t = 0.0
+
+
 # Радиус для СТЕН — не больше 0.42 м, даже у громилы. Проход между ящиками — 1 м, и крупные (радиус 0.7) застревали в нём
 #   навсегда: дверь не открывалась, вылазка вставала. Плечами чуть заденет ящик — это незаметно.
 func _wall_r() -> float:
@@ -385,8 +546,10 @@ func take_damage(amount: float, source: String = "") -> void:
 			amount *= 0.2 if variant == "riot" else 0.45
 			if randf() < 0.3:
 				Effects.play_sound("ricochet")
-				Effects.muzzle_flash(raid, position + face * 0.7 + Vector3(0, 1.2, 0), 0.08, Color(1.0, 0.9, 0.6))
+				Effects.muzzle_flash(raid, position + face * 0.7 + Vector3(0, 0.90, 0), 0.08, Color(1.0, 0.9, 0.6))
 	hp -= amount
+	if raid.ai_mode and ai_state != "chase":     # ранили — значит, нашли: сразу в погоню
+		_spot()
 	if source == "hero" and randf() < 0.16:
 		raid._decal_blood(position, randf_range(0.5, 1.0), variant)
 	var size := 34 if source == "fire" else 46
@@ -486,7 +649,7 @@ func _special(dir: Vector3) -> void:
 			var flight: float = position.distance_to(raid.hero.position) / 6.5
 			var aim: Vector3 = raid.hero.position + raid.hero.velocity * flight * 0.6 - position
 			aim.y = 0.0
-			raid.enemy_shot(position + Vector3(0, 1.2, 0), aim.normalized(), 6.5, _dmg)
+			raid.enemy_shot(position + Vector3(0, 0.90, 0), aim.normalized(), 6.5, _dmg)
 		"slasher":
 			_think = randf_range(1.6, 2.6)
 			_go_dash(0.4)
@@ -494,22 +657,23 @@ func _special(dir: Vector3) -> void:
 			_think = randf_range(2.0, 3.0)
 			_series(4, 0.12, func(_k):
 				Effects.play_sound("rifle")
-				raid.enemy_shot(position + Vector3(0, 1.15, 0) + _shot_dir * 0.6, _shot_dir.rotated(Vector3.UP, randf_range(-0.03, 0.03)), 11.0, _dmg, false, false, "tracer"))
+				raid.enemy_shot(position + Vector3(0, 0.86, 0) + _shot_dir * 0.6, _shot_dir.rotated(Vector3.UP, randf_range(-0.03, 0.03)), 11.0, _dmg, false, false, "tracer"))
 		"thrower":
 			var fly: float = position.distance_to(raid.hero.position) / 8.0
 			var lead: Vector3 = raid.hero.position + raid.hero.velocity * fly * 0.5 - position
 			lead.y = 0.0
-			raid.enemy_shot(position + Vector3(0, 1.3, 0), lead.normalized(), 8.0, _dmg, false, false, "rock")
+			Effects.play_sound("throw")                     # ИЗМЕНЕНО 26.12.2026, 19:20: взмах руки
+			raid.enemy_shot(position + Vector3(0, 0.98, 0), lead.normalized(), 8.0, _dmg, false, false, "rock")
 		"spewer":                                       # струя водит слева направо
 			_shot_dir = dir
 			var turn := 1.0 if randf() < 0.5 else -1.0
 			_series(11, 0.08, func(k):
-				raid.enemy_shot(position + Vector3(0, 1.1, 0), _shot_dir.rotated(Vector3.UP, turn * (k - 5) * 0.11), 6.0, _dmg))
+				raid.enemy_shot(position + Vector3(0, 0.83, 0), _shot_dir.rotated(Vector3.UP, turn * (k - 5) * 0.11), 6.0, _dmg))
 		"mortar":                                       # снаряд взлетает и падает через 1.3 с туда, где ты был, с небольшим упреждением
 			_think = randf_range(2.6, 3.6)
-			Effects.play_sound("mortar")
+			Effects.play_sound("mortar_shot")               # ИЗМЕНЕНО 26.12.2026, 19:20: глухой выстрел миномёта
 			var land: Vector3 = raid.room.push_out(raid.hero.position + raid.hero.velocity * 0.5, 0.4)
-			raid.lob(position + Vector3(0, 1.8, 0), land, 1.3)
+			raid.lob(position + Vector3(0, 1.35, 0), land, 1.3)
 			raid.strike_circle(land, 1.5, 1.3, _dmg, false, self)
 		"nest":
 			_think = 4.5
@@ -529,7 +693,7 @@ func _special(dir: Vector3) -> void:
 			for z in raid.zombies:
 				if is_instance_valid(z) and z != self and z.position.distance_to(position) < 8.0:
 					z._haste = 4.0
-					Effects.burst(raid, z.position + Vector3(0, 2.2, 0), Color(1.0, 0.3, 0.2), 3, 0.08)
+					Effects.burst(raid, z.position + Vector3(0, 1.65, 0), Color(1.0, 0.3, 0.2), 3, 0.08)
 			_think = 6.0
 		"juggernaut":
 			raid._shake_camera(0.4, 0.3)
@@ -570,7 +734,7 @@ func _boss2(dir: Vector3) -> void:
 						return
 					var d: Vector3 = (raid.hero.position - position).normalized()
 					for k in [-2, -1, 0, 1, 2]:
-						raid.enemy_shot(position + Vector3(0, 1.4, 0), d.rotated(Vector3.UP, k * 0.22), 6.0, _dmg * 0.6))
+						raid.enemy_shot(position + Vector3(0, 1.05, 0), d.rotated(Vector3.UP, k * 0.22), 6.0, _dmg * 0.6))
 		1:
 			for k in (7 if angry else 5):               # сначала красный круг, через секунду — лужа
 				var p: Vector3 = raid.hero.position + Vector3(randf_range(-4.5, 4.5), 0, randf_range(-4.5, 4.5)) if k > 0 else raid.hero.position
@@ -598,7 +762,7 @@ func _boss3() -> void:
 					if _dead or raid.over:
 						return
 					for s in [0.0, PI]:
-						raid.enemy_shot(position + Vector3(0, 1.4, 0), Vector3.FORWARD.rotated(Vector3.UP, k * 0.33 + s), 5.2, _dmg * 0.5, true))
+						raid.enemy_shot(position + Vector3(0, 1.05, 0), Vector3.FORWARD.rotated(Vector3.UP, k * 0.33 + s), 5.2, _dmg * 0.5, true))
 		2: raid.spawn_pack(["riot", "goblin", "goblin"] if not angry else ["riot", "riot", "leaper", "leaper"])
 	if _move_i % 3 == 0 and _combo > 0:
 		_repeat_dash()
@@ -656,7 +820,7 @@ func _boss4() -> void:
 	match _move_i % 3:
 		0: _series(4 if _angry() else 3, 0.4, func(_k):
 			for a in [-0.3, 0.0, 0.3]:
-				raid.enemy_shot(position + Vector3(0, 1.2, 0), _to_hero().rotated(Vector3.UP, a), 7.5, _dmg * 0.7, false, true))
+				raid.enemy_shot(position + Vector3(0, 0.90, 0), _to_hero().rotated(Vector3.UP, a), 7.5, _dmg * 0.7, false, true))
 		1:
 			_haste = 4.0
 			_think = 3.5
@@ -706,7 +870,7 @@ func _landed() -> void:
 func _blades(n: int, waves: int) -> void:
 	_series(waves, 0.5, func(w):
 		for k in n:
-			raid.enemy_shot(position + Vector3(0, 1.0, 0), Vector3.FORWARD.rotated(Vector3.UP, TAU * (k + w * 0.5) / n), 6.0, _dmg * 0.6, false, true))
+			raid.enemy_shot(position + Vector3(0, 0.75, 0), Vector3.FORWARD.rotated(Vector3.UP, TAU * (k + w * 0.5) / n), 6.0, _dmg * 0.6, false, true))
 
 
 # БОСС 5 «ЭЛЕКТРИК»: крест молний по полу, потом тот же крест, повёрнутый на полшага → молнии с потолка бегут за тобой → крикун с толпой
@@ -773,10 +937,10 @@ func _boss9() -> void:
 				raid.hatch(["goblin", "leaper", "toxic"].pick_random(), p, 2.0)
 		1: _series(26 if _angry() else 18, 0.12, func(k):
 			for s in 3:
-				raid.enemy_shot(position + Vector3(0, 1.3, 0), Vector3.FORWARD.rotated(Vector3.UP, k * 0.24 + s * TAU / 3.0), 4.6, _dmg * 0.5))
+				raid.enemy_shot(position + Vector3(0, 0.98, 0), Vector3.FORWARD.rotated(Vector3.UP, k * 0.24 + s * TAU / 3.0), 4.6, _dmg * 0.5))
 		2: _series(3, 0.5, func(_k):
 			for a in [-0.5, -0.25, 0.0, 0.25, 0.5]:
-				raid.enemy_shot(position + Vector3(0, 1.3, 0), _to_hero().rotated(Vector3.UP, a), 6.0, _dmg * 0.5))
+				raid.enemy_shot(position + Vector3(0, 0.98, 0), _to_hero().rotated(Vector3.UP, a), 6.0, _dmg * 0.5))
 	_move_i += 1
 
 
@@ -786,7 +950,7 @@ func _ring(n: int, waves: int, fast: float) -> void:
 		get_tree().create_timer(w * 0.45, false).timeout.connect(func():
 			if not _dead:
 				for k in n:
-					raid.enemy_shot(position + Vector3(0, 1.0, 0), Vector3.FORWARD.rotated(Vector3.UP, TAU * (k + w * 0.5) / n), fast, _dmg * 0.6))
+					raid.enemy_shot(position + Vector3(0, 0.75, 0), Vector3.FORWARD.rotated(Vector3.UP, TAU * (k + w * 0.5) / n), fast, _dmg * 0.6))
 
 
 func _go_dash(time: float) -> void:
@@ -799,7 +963,14 @@ func _attack_animation() -> void:
 	Effects.play_sound("bite")
 	var name_a := "bite" if kind == "goblin" or _walk_anim.begins_with("crawl") else "attack"
 	_play(name_a, 0.1, 1.7)
-	var length := _anim.get_animation(name_a).length / _anim.speed_scale
+	# ИЗМЕНЕНО 28.12.2026: у куба-заглушки анимации нет — удар через 0.4 с (как у средней анимации), куб клюёт вперёд
+	var length := 0.9
+	if _anim and _anim.has_animation(name_a):
+		length = _anim.get_animation(name_a).length / _anim.speed_scale
+	elif _model:
+		var tw := _model.create_tween()
+		tw.tween_property(_model, "rotation:x", -0.45, 0.15)
+		tw.tween_property(_model, "rotation:x", 0.0, 0.25)
 	get_tree().create_timer(minf(length * 0.4, 0.45), false).timeout.connect(_hit_gate)
 
 
@@ -816,3 +987,145 @@ func shove(dir: Vector3, meters: float) -> void:
 # Отдачи от стены здесь нет
 func knock_back(_meters: float) -> void:
 	pass
+
+
+
+# ===============================================================
+# «МОЗГ» ЗОМБИ НА СКЛАДЕ (ИЗМЕНЕНО 26.12.2026, 23:00, План 3, пункт 2). Работает, только если raid.ai_mode = true.
+#   СОСТОЯНИЯ (ai_state) — как у охранника в стелс-игре:
+#     "idle"   спит/стоит: почти не видит (4.5 м), слышит только близкий шум;
+#     "patrol" бродит между точками около своего «дома» (_home);
+#     "alert"  услышал шум — идёт к месту звука, там 4 с озирается, потом снова бродит;
+#     "chase"  заметил героя — гонится (это старая логика вылазки ниже в _physics_process).
+#              Потерял из виду на 6 с — идёт туда, где видел героя последний раз (alert).
+#   ВИДИТ героя, если: ближе 1.8 м (почувствовал) ИЛИ [ближе 8 м, в конусе ±55° перед собой и ничто не загораживает].
+# ===============================================================
+var ai_state := "chase"
+var _home := Vector3.ZERO           # вокруг чего бродит
+var _goal := Vector3.ZERO           # куда идёт сейчас
+var _wait := 0.0                    # стоит на месте ещё столько секунд
+var _lost_t := 0.0                  # сколько секунд не видит героя в погоне
+var _last_seen := Vector3.ZERO
+var _stuck := 0.0
+var _seen_t := 0.0                  # сколько секунд подряд видит героя (замечает не мгновенно)
+
+const VIEW := 8.0
+const VIEW_COS := 0.57              # cos 55°: половина угла обзора зомби
+
+func ai_start(state: String) -> void:
+	ai_state = state
+	_home = position
+	_goal = position
+	_wait = randf_range(0.0, 2.5)
+	_model.rotation.y = randf() * TAU
+
+
+func _ai_tick(delta: float) -> bool:
+	if is_boss and ai_state == "chase":
+		return false
+	var hero: Vector3 = raid.hero.position
+	var sees := _sees_hero(hero)
+	if ai_state == "chase":
+		if sees:
+			_lost_t = 0.0
+			_last_seen = hero
+		else:
+			_lost_t += delta
+			if _lost_t > 6.0:                       # потерял: идёт на последнее место, где видел
+				_go_alert(_last_seen)
+				return true
+		return false                                # гонится: работает старая логика (путь по комнате, удары, приёмы)
+	# ЗАМЕЧАЕТ не за один кадр: нужно видеть героя 0.35 с (в упор — сразу). Так можно проскочить мимо в спину или на краю зрения.
+	_seen_t = _seen_t + delta if sees else maxf(_seen_t - delta, 0.0)
+	if _seen_t > (0.0 if position.distance_to(hero) < 1.8 else 0.35):
+		_spot()
+		return false
+	match ai_state:
+		"idle":
+			_play("idle", 0.3)
+			_model.rotation.y += sin(_time * 0.4 + _flank * 5.0) * delta * 0.3    # чуть покачивается, «смотрит» по сторонам
+		"patrol":
+			if _wait > 0.0:
+				_wait -= delta
+				_play("idle", 0.3)
+				if _wait <= 0.0:
+					_goal = _pick_goal(_home, 7.0)
+			elif _walk_to(_goal, 0.4, delta):
+				_wait = randf_range(1.0, 3.5)
+		"alert":
+			if _wait > 0.0:                         # дошёл до места шума — озирается
+				_wait -= delta
+				_play("idle", 0.3)
+				_model.rotation.y += delta * 1.6 * (1.0 if _flank > 0.0 else -1.0)
+				if _wait <= 0.0:
+					ai_state = "patrol"
+					_home = position
+			elif _walk_to(_goal, 0.75, delta):
+				_wait = 4.0
+	return true
+
+
+# Видит ли героя прямо сейчас
+func _sees_hero(hero: Vector3) -> bool:
+	var to := Vector3(hero.x - position.x, 0, hero.z - position.z)
+	var d := to.length()
+	if d < 1.8:
+		return true
+	var far: float = VIEW * (0.55 if ai_state == "idle" else 1.0) * raid.view_k()   # спящий видит хуже; в темноте (тихо, без стрельбы) — тоже
+	if d > far:
+		return false
+	var face := Vector3(sin(_model.rotation.y), 0, cos(_model.rotation.y))
+	return face.dot(to / d) > VIEW_COS and raid.room.sees(position + Vector3(0, 0.5, 0), hero + Vector3(0, 0.5, 0))
+
+
+# ЗАМЕТИЛ: кричит, бежит на героя, тревога растёт (raid.on_spotted)
+func _spot() -> void:
+	if ai_state == "chase":
+		return
+	ai_state = "chase"
+	_lost_t = 0.0
+	_last_seen = raid.hero.position
+	raid.on_spotted(self)
+
+
+# УСЛЫШАЛ шум в точке p. Спящий слышит в 2 раза хуже. Уже гонится — не отвлекается.
+func hear(p: Vector3, r: float) -> void:
+	if _dead or ai_state == "chase":
+		return
+	if position.distance_to(p) < r * (0.5 if ai_state == "idle" else 1.0):
+		_go_alert(p + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5)))
+
+
+func _go_alert(p: Vector3) -> void:
+	ai_state = "alert"
+	_goal = raid.room.push_out(p, 0.4)
+	_wait = 0.0
+	_stuck = 0.0
+
+
+# ИДТИ к точке p со скоростью k от обычной. Вернёт true, когда дошёл (или упёрся — тогда тоже «дошёл»).
+#   По прямой, если плечи пролезают (room.fits); иначе — по «волне» пути, которую комната считает к ГЕРОЮ,
+#   нам она не подходит, поэтому просто скользим вдоль препятствия (push_out), а застряли на 1.2 с — считаем, что пришли.
+func _walk_to(p: Vector3, k: float, delta: float) -> bool:
+	var to := Vector3(p.x - position.x, 0, p.z - position.z)
+	if to.length() < 0.5:
+		return true
+	var step := to.normalized() * _pace() * k * delta
+	var before := position
+	position = raid.room.push_out(position + step, _wall_r())
+	_stuck = _stuck + delta if position.distance_to(before) < step.length() * 0.3 else 0.0
+	_look(to, delta)
+	_animate_walk(_pace() * k * delta)
+	if _stuck > 1.2:
+		_stuck = 0.0
+		return true
+	return false
+
+
+# Новая точка для прогулки: случайная свободная, до которой можно дойти по прямой
+func _pick_goal(around: Vector3, r: float) -> Vector3:
+	for i in 12:
+		var q: Vector3 = raid.room.push_out(around + Vector3(randf_range(-r, r), 0, randf_range(-r, r)), 0.45)
+		if not raid.room.blocked(q) and raid.room.fits(position, q):
+			return q
+	return around

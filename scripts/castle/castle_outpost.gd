@@ -19,6 +19,7 @@
 extends Node3D
 
 const MT = preload("res://scripts/castle/model_tex.gd")
+const SheetToy = preload("res://scripts/castle/sheet_building.gd")   # ИЗМЕНЕНО 28.12.2026: игрушечные модели машин и вышек
 const BlobShadow = preload("res://scripts/td/blob_shadow.gd")
 const MeshMerge = preload("res://scripts/castle/mesh_merge.gd")   # ИЗМЕНЕНО 24.12, 05:40: склейка частей людей   # ИЗМЕНЕНО 24.12, 00:25
 const TOWER := preload("res://assets/models/outpost/op_watchtower.glb")
@@ -43,7 +44,7 @@ var _time := 0.0
 
 # --- ТАНК: патруль снаружи стены (см. раздел 4) ---
 const TANK_R := 8.6                 # радиус «круга площади» — по нему стоят фонари и останавливается грузовик
-const TANK_SPEED := 3.0             # м/с — патруль
+const TANK_SPEED := 3.0 * 0.7       # м/с — патруль  # ИЗМЕНЕНО 27.12.2026, 01:50 (План 4, п.8): машины на 30% медленнее
 
 # --- ГРУЗОВИК: заезд/стоянка/выезд ---
 # Состояния: outside (ждёт за воротами) → in (едет внутрь) → park (стоит) → out (задним ходом) → outside
@@ -52,23 +53,24 @@ var _truck_t := 0.0                 # таймер текущего состоя
 var _truck_z_out := 0.0             # точка за воротами
 var _truck_z_park := 0.0            # где останавливается внутри
 const TRUCK_X := 1.0                # правая полоса улицы
-const TRUCK_SPEED := 6.0             # ИЗМЕНЕНО 03:15: по дороге от края карты быстрее (было 4); у стоянки тормозит сам
+const TRUCK_SPEED := 6.0 * 0.7   # ИЗМЕНЕНО 27.12.2026, 01:50 (План 4, п.8): ×0.7;            # ИЗМЕНЕНО 03:15: по дороге от края карты быстрее (было 4); у стоянки тормозит сам
 
 
 func build() -> void:
 	_build_towers()
-	_build_lamps()
+	_build_wall_lights()   # ИЗМЕНЕНО 29.12.2026, 17:35 (Никита: «маленькие фонарики убрать — освещение со стен»): было _build_lamps()
 	_build_props()
 	_build_supplies()   # ИЗМЕНЕНО 24.12, 01:45: ящики, патроны, бочки по двору
-	_build_tank()
-	_build_patrol_tank()   # ИЗМЕНЕНО 24.12, 02:20: второй танк — патруль ВНУТРИ базы по кольцу вокруг плаца
+	# ИЗМЕНЕНО 29.12.2026 (Никита: «танк, что ездит, убираем; люди ходят — пока убираем»): танков и людей во дворе нет
+	# _build_tank()
+	# _build_patrol_tank()   # ИЗМЕНЕНО 24.12, 02:20: второй танк — патруль ВНУТРИ базы по кольцу вокруг плаца
 	_build_truck()
 	_build_mist()   # ИЗМЕНЕНО 24.12, 03:50: ночная дымка у земли
 	_build_horde()  # ИЗМЕНЕНО 24.12, 05:20: силуэты зомби за стеной — угрозу видно глазами
 	# ИЗМЕНЕНО 26.12.2026, 13:20 (Никита: «удали людишек, которые ходят по периметру»): часовых на стенах больше нет
 	# _build_guards() # ИЗМЕНЕНО 24.12, 04:10: часовые в форме с винтовками патрулируют стены
 	_build_heli()   # ИЗМЕНЕНО 24.12, 04:25: вертолёт — пролетает или садится на площадку
-	_build_yard_people()   # ИЗМЕНЕНО 24.12, 05:30: солдаты ходят по двору, офицер, грузчики таскают ящики
+	_build_yard_people()   # ИЗМЕНЕНО 29.12.2026, 16:45 (Никита: «на базе люди ходят — моделями»): снова включены   # ИЗМЕНЕНО 24.12, 05:30: солдаты ходят по двору, офицер, грузчики таскают ящики — убрано 29.12.2026
 
 
 # ---------------------------------------------------------------
@@ -78,6 +80,7 @@ func _build_towers() -> void:
 	var center: Vector3 = castle.CENTER
 	for p in watch_spots:
 		var tower: Node3D = TOWER.instantiate()
+		_toy_later.append([tower, "sheet_watchtower", ["SearchHead"], ""])   # ИЗМЕНЕНО 28.12.2026: игрушечная вышка
 		# вышка стоит НА стене (высота стены WALL_H), чуть меньше натуральной — ноги влезают на дорожку стены
 		tower.position = p + Vector3(0, castle.WALL_H, 0)
 		tower.scale = Vector3.ONE * 0.8
@@ -163,6 +166,25 @@ void fragment() {
 # ---------------------------------------------------------------
 # 2. ФОНАРИ
 # ---------------------------------------------------------------
+# СВЕТ СО СТЕН (ИЗМЕНЕНО 29.12.2026, 17:35, новая функция). Фонари-столбики во дворе убраны — теперь двор освещают
+#   прожекторы на стене: через каждые ~10 м по кругу стены. На верху стены — ореол лампы, на земле — пятно света,
+#   отодвинутое на 5 м внутрь двора (свет падает со стены вниз и вперёд). Это те же картинки, что были у фонарей:
+#   ореол и пятно почти ничего не стоят телефону, настоящих источников света (OmniLight) нет.
+func _build_wall_lights() -> void:
+	var center: Vector3 = castle.CENTER
+	var n := 18
+	for i in n:
+		var ang := TAU * (i + 0.5) / n
+		var p: Vector3 = castle._on_wall(ang)
+		if absf(p.x) < 4.0 and p.z > center.z:        # у ворот не ставим — там свои огни
+			continue
+		var inward := Vector3(center.x - p.x, 0, center.z - p.z).normalized()
+		add_child(_make_glow(p + inward * 0.6 + Vector3(0, castle.WALL_H + 0.9, 0), 2.4))
+		var pool := _make_pool(Color(1.0, 0.86, 0.6), 15.0)
+		pool.position = p + inward * 5.0 + Vector3(0, POOL_Y, 0)
+		add_child(pool)
+
+
 func _build_lamps() -> void:
 	var plaza: Vector3 = castle.PLAZA_CENTER
 	var gate_z: float = castle._front_z(0.0)
@@ -300,6 +322,45 @@ const SUPPLY_SPOTS := [
 	[Vector3(-19.8, 0, 12.8), 2], [Vector3(19.8, 0, -28.0), 2],     # углы у стен
 ]
 
+# ГДЕ СТАВИТЬ ЯЩИКИ (ИЗМЕНЕНО 29.12.2026, новая функция; Никита: «ящики — там, где нет зданий и нет участков под стройку»).
+#   1) старые точки SUPPLY_SPOTS, кроме тех, что залезают на участок здания, площадку вертолёта или Штаб;
+#   2) площадь и кольцо танка убраны — середина двора свободна: обходим её сеткой 4 × 4 м и в случайных свободных
+#      клетках ставим ещё кучки. Главную улицу от ворот (|x| < 2.8) не занимаем — по ней ездит грузовик.
+#   Возвращает список [точка, плотность кучки 1…3].
+func _free_spot(p: Vector3) -> bool:
+	var margin: float = castle.PLOT_SIZE / 2.0 + 1.8
+	for id in castle.PLOTS:
+		var c: Vector3 = castle.PLOTS[id]
+		if absf(p.x - c.x) < margin and absf(p.z - c.z) < margin:
+			return false
+	if absf(p.x - castle.PAD_POS.x) < margin and absf(p.z - castle.PAD_POS.z) < margin:
+		return false
+	if absf(p.x - castle.KEEP_POS.x) < 10.5 and absf(p.z - castle.KEEP_POS.z) < 6.5:   # Штаб ≈ 16 × 7 м и подход к нему
+		return false
+	return true
+
+
+func _supply_spots(rng: RandomNumberGenerator) -> Array:
+	var out: Array = []
+	for spot in SUPPLY_SPOTS:
+		if _free_spot(spot[0]):
+			out.append(spot)
+	var grid: Array = []
+	var z := -16.0
+	while z <= 12.0:
+		var x := -12.0
+		while x <= 12.0:
+			var p := Vector3(x, 0, z)
+			if absf(x) > 2.8 and _free_spot(p):
+				grid.append(p)
+			x += 4.0
+		z += 4.0
+	grid.shuffle()
+	for i in mini(6, grid.size()):
+		out.append([grid[i], rng.randi_range(1, 3)])
+	return out
+
+
 func _build_supplies() -> void:
 	var rng := RandomNumberGenerator.new()
 	# ИЗМЕНЕНО 24.12, 04:20 (Никита: «мешки, патроны, ящики — менять при каждом переходе между экранами»):
@@ -317,7 +378,7 @@ func _build_supplies() -> void:
 	drum.albedo_color = Color(0.42, 0.36, 0.3)
 	drum.metallic = 0.4
 	drum.roughness = 0.7
-	for spot in SUPPLY_SPOTS:
+	for spot in _supply_spots(rng):
 		if rng.randf() < 0.25:
 			continue
 		var base: Vector3 = spot[0] + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))
@@ -327,38 +388,24 @@ func _build_supplies() -> void:
 		root.position = base
 		root.rotation.y = yaw
 		add_child(root)
-		# деревянные ящики (готовая модель)
-		if density >= 2 or rng.randf() < 0.5:
-			var c: Node3D = CRATES.instantiate()
-			c.scale = Vector3.ONE * rng.randf_range(0.7, 0.9)
-			c.position = Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6))
-			MT.apply(c)
-			root.add_child(c)
-		# патронные ящики: штабель 2×N, верхний ряд короче
-		var n := density + rng.randi_range(0, 2)
+		# ИЗМЕНЕНО 29.12.2026, 18:55 (Никита: «не надо кубов — везде модели»): кучка собирается из реалистичных
+		#   моделей (rprop_* — те же, что в вылазке): деревянные и металлические ящики, ящик с добычей, бочки топлива.
+		#   Раньше патронные ящики, бочки и мешки были коробками и цилиндрами из кода.
+		var Real = preload("res://scripts/castle/sheet_building.gd")
+		var n := density + rng.randi_range(1, 2)
 		for k in n:
-			var layer := 0 if k < (n + 1) / 2 else 1
+			var kind: String = ["rprop_crate_wood", "rprop_crate_metal", "rprop_crate_loot"][rng.randi_range(0, 2)]
+			var c: Node3D = Real.real(kind + "_low", rng.randf_range(0.6, 0.8))   # ИЗМЕНЕНО 30.12.2026 00:50: лёгкие копии (150 треугольников вместо 2400)
+			var layer := 0 if k < (n + 1) / 2 else 1          # нижний ряд, на нём — верхний (короче)
 			var idx := k if layer == 0 else k - (n + 1) / 2
-			var p := Vector3(1.3 + idx * 0.62, 0.17 + layer * 0.34, 0.9 + layer * 0.05)
-			_supply_box(root, p, Vector3(0.58, 0.32, 0.36), olive, stencil, rng.randf_range(-0.08, 0.08))
-		# бочки
+			c.position = Vector3(0.9 + idx * 0.78, layer * 0.62, 0.6 + layer * 0.05)
+			c.rotation.y = rng.randf_range(-0.15, 0.15)
+			root.add_child(c)
 		for k in density - 1 + rng.randi_range(0, 1):
-			_supply_drum(root, Vector3(-1.3 - (k % 2) * 0.6, 0, 0.8 + (k / 2) * 0.6), drum)
-		# мешки с песком — полукругом с одной стороны кучки (не всегда)
-		if rng.randf() < 0.5:
-			var sand := StandardMaterial3D.new()
-			sand.albedo_texture = load("res://assets/textures/tex_op_sandbags.png")
-			sand.albedo_color = Color(0.8, 0.75, 0.62)
-			for k in rng.randi_range(3, 6):
-				var bag := MeshInstance3D.new()
-				var bm := BoxMesh.new()
-				bm.size = Vector3(0.62, 0.26, 0.36)
-				bag.mesh = bm
-				bag.material_override = sand
-				var a := -0.9 + k * 0.38
-				bag.position = Vector3(cos(a) * 2.2, 0.13 + (0.26 if k % 3 == 2 else 0.0), sin(a) * 2.2 - 0.3)
-				bag.rotation.y = -a + PI / 2
-				root.add_child(bag)
+			var dr: Node3D = Real.real("rprop_barrel_fuel_low", 0.9, true)
+			dr.position = Vector3(-1.0 - (k % 2) * 0.62, 0, 0.6 + (k / 2) * 0.62)
+			dr.rotation.y = rng.randf_range(0, TAU)
+			root.add_child(dr)
 		root.add_child(BlobShadow.make(Vector2(3.6, 2.8), 0.35))
 
 
@@ -417,6 +464,7 @@ var _tank_s := 0.0           # сколько метров танк проеха
 
 func _build_tank() -> void:
 	_tank = TANK.instantiate()
+	_toy_later.append([_tank, "sheet_tank", [], "Turret"])                  # ИЗМЕНЕНО 28.12.2026: игрушечный танк
 	MT.apply(_tank)
 	add_child(_tank)
 	_tank_turret = _tank.find_child("Turret", true, false) as Node3D
@@ -488,6 +536,7 @@ var _truck_parked := false
 
 func _build_truck() -> void:
 	_truck = TRUCK.instantiate()
+	_toy_later.append([_truck, "sheet_truck", [], ""])                      # ИЗМЕНЕНО 28.12.2026: игрушечный грузовик
 	MT.apply(_truck)
 	add_child(_truck)
 	_truck.add_child(BlobShadow.make(Vector2(3.0, 7.4), 0.45))  # ИЗМЕНЕНО 24.12, 00:25
@@ -555,7 +604,7 @@ func _pick_delivery() -> bool:
 	var ids: Array = []
 	for id in castle.PLOTS:
 		var c: Vector3 = castle.PLOTS[id]
-		if Profile.building_level(id) > 0 and absf(c.x) > 14.0:
+		if Profile.view_level(id) > 0 and absf(c.x) > 14.0 and absf(c.x) < 22.0:   # ИЗМЕНЕНО 27.12.2026: Ферма снаружи стены — грузовик туда не ездит
 			ids.append(id)
 	if ids.is_empty():
 		return false
@@ -600,6 +649,8 @@ func _truck_point(s: float) -> Vector3:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if Style.TOY and not _toy_done and _time > 0.05:   # ИЗМЕНЕНО 28.12.2026: переодевание — только в игрушечном стиле
+		_process_toy_later()
 	var night: float = castle.night
 	# прожекторы: голова качается ±50° вокруг «наружу», немного «дышит» по высоте
 	for h in _heads:
@@ -733,7 +784,7 @@ var _p_angle := 0.0
 var _p_state := "drive"
 var _p_timer := 0.0
 var _p_scan_t := 0.0
-const PATROL_SPEED := 2.4          # м/с
+const PATROL_SPEED := 2.4 * 0.7    # м/с  # ИЗМЕНЕНО 27.12.2026, 01:50 (План 4, п.8): машины ×0.7
 
 # ИЗМЕНЕНО 24.12, 02:40: ПОВОРОТ БАШНИ «ПО ФИЗИКЕ». У настоящей башни — тяжёлый мотор:
 #   она НЕ может мгновенно набрать скорость и мгновенно встать. Храним угловую скорость каждой башни
@@ -759,6 +810,7 @@ func _turn_turret(t: Node3D, want: float, delta: float) -> void:
 
 func _build_patrol_tank() -> void:
 	_ptank = TANK.instantiate()
+	_toy_later.append([_ptank, "sheet_tank", [], "Turret"])
 	MT.apply(_ptank)
 	add_child(_ptank)
 	_ptank.scale = Vector3.ONE * 0.75
@@ -1047,7 +1099,7 @@ func _make_guard(a: Vector3, b: Vector3) -> void:
 	root.scale = Vector3.ONE * 1.05
 	_guards.append({"node": root, "a": a + Vector3(0, castle.WALL_H, 0), "b": b + Vector3(0, castle.WALL_H, 0),
 		"t": randf(), "dir": 1.0 if randf() < 0.5 else -1.0, "wait": 0.0, "legs": p.legs, "arms": [],
-		"speed": randf_range(0.9, 1.2), "phase": randf() * TAU})
+		"speed": randf_range(0.9, 1.2) * 0.8, "phase": randf() * TAU})
 
 
 func _update_guards(delta: float) -> void:
@@ -1089,7 +1141,25 @@ func _update_guards(delta: float) -> void:
 #   descend (снижается, винт громче/быстрее) → landed (стоит 15–25 с, винт крутится медленно) →
 #   climb (раскрутка, подъём) → leave (улетает в другую сторону, разгоняясь, нос чуть вниз).
 # ---------------------------------------------------------------
-const HELI := preload("res://assets/models/outpost/op_heli.glb")
+const HELI := preload("res://assets/models/real/gpt_heli.glb")   # ИЗМЕНЕНО 29.12.2026 23:30: вертолёт от ChatGPT (лопасти — те же узлы Rotor и TailRotor)
+const HELI_K := 0.5          # длина 13.5 м → 6.8 м: помещается на площадку
+const HELI_YAW := PI         # стоит вдоль площадки: сзади будка диспетчера, хвост поперёк её бы задел
+const PAD_TOP := 0.671       # высота площадки ChatGPT над землёй (из его README)
+# ИЗМЕНЕНО 28.12.2026: список «переодеть в игрушку» — [узел, лист, какие сетки оставить, имя узла для головы].
+#   Переодеваем через кадр (_process_toy_later), когда модели уже стоят в сцене и MT.apply их покрасил.
+var _toy_later: Array = []
+var _toy_done := false
+
+func _process_toy_later() -> void:
+	_toy_done = true
+	for it in _toy_later:
+		var n: Node3D = it[0]
+		if not is_instance_valid(n):
+			continue
+		var head_to: Node3D = n.find_child(it[3], true, false) as Node3D if it[3] != "" else null
+		SheetToy.reskin(n, it[1], it[2], head_to)
+	if is_instance_valid(_heli) and _heli_rotor:
+		_heli_rotor.add_child(SheetToy.rotor_disc(11.0))
 var _heli: Node3D
 var _heli_rotor: Node3D
 var _heli_tail: Node3D
@@ -1102,15 +1172,25 @@ var _heli_spin := 0.0          # скорость винта, рад/с
 
 func _build_heli() -> void:
 	_heli = HELI.instantiate()
-	MT.apply(_heli)
-	add_child(_heli)
-	_heli.scale = Vector3.ONE * 0.9
+	_toy_later.append([_heli, "sheet_helicopter", [], ""])
+	add_child(_heli)                                  # ИЗМЕНЕНО 23:30: MT.apply убран — он подменял материалы ChatGPT
+	_heli.scale = Vector3.ONE * HELI_K
 	_heli_rotor = _heli.find_child("Rotor", true, false) as Node3D
 	_heli_tail = _heli.find_child("TailRotor", true, false) as Node3D
 	_heli.visible = false
 	_heli_t = randf_range(15.0, 40.0)
 	# ИЗМЕНЕНО 25.12, 23:30: площадка теперь при Радиовышке (castle.PAD_POS)
-	_heli_pad = castle.PAD_POS + Vector3(0, 0.35, 0)
+	# ИЗМЕНЕНО 23:30: центр круга «H» сдвинут от центра площадки к лестнице (на базе — к +X)
+	_heli_pad = castle.PAD_POS + Vector3(0.53 * 1.15, PAD_TOP, 0)
+	# ИЗМЕНЕНО 27.12.2026, 14:40 (Никита: «иногда вертолёт просто стоит, иногда прилетает, взлетает, что-то привозит
+	#   и разгружает»). Заходишь на базу — в 40% случаев он уже СТОИТ на площадке с выключенным винтом.
+	if Profile.view_level("radio") > 0 and randf() < 0.4:
+		_heli.position = _heli_pad
+		_heli.rotation.y = HELI_YAW                       # ИЗМЕНЕНО 23:55: ровно вдоль площадки, а не как попало
+		_heli.visible = true
+		_heli_spin = 0.0
+		_heli_state = "parked"
+		_heli_t = randf_range(25.0, 70.0)
 
 
 func _heli_edge(side: float) -> Vector3:
@@ -1135,7 +1215,7 @@ func _update_heli(delta: float) -> void:
 		"away":
 			if _heli_t > 0.0:
 				return
-			if Profile.building_level("radio") <= 0:
+			if Profile.view_level("radio") <= 0:
 				_heli_t = 20.0
 				return
 			var side := 1.0 if randf() < 0.5 else -1.0
@@ -1166,11 +1246,21 @@ func _update_heli(delta: float) -> void:
 				_heli_state = "descend"
 		"descend":
 			_heli.position = _heli.position.move_toward(_heli_pad, maxf(1.2, (_heli.position.y - _heli_pad.y) * 0.4) * delta)
+			_heli.rotation.y = lerp_angle(_heli.rotation.y, HELI_YAW, minf(1.0, delta * 0.8))   # ИЗМЕНЕНО 23:55: пока садится — плавно доворачивается
 			_heli_face(Vector3.ZERO, delta, 0.0)
 			if _heli.position.distance_to(_heli_pad) < 0.05:
 				_heli_state = "landed"
 				_heli_t = randf_range(15.0, 25.0)
+				if randf() < 0.6:                          # 60% посадок — с грузом: разгрузка ящиков
+					_heli_t = 30.0
+					_start_unload()
+		"parked":                                     # стоит, винт не крутится; время вышло — заводится и улетает
+			if _heli_t <= 0.0:
+				_heli_spin = move_toward(_heli_spin, 30.0, 6.0 * delta)   # медленная раскрутка с нуля
+				if _heli_spin >= 29.0:
+					_heli_state = "climb"
 		"landed":
+			_tick_unload(delta)
 			_heli_spin = move_toward(_heli_spin, 8.0, 6.0 * delta)        # двигатель на малых оборотах
 			if _heli_t <= 0.0:
 				_heli_spin = move_toward(_heli_spin, 30.0, 12.0 * delta)
@@ -1195,6 +1285,135 @@ func _heli_gone() -> void:
 	_heli_state = "away"
 	_heli_t = randf_range(40.0, 90.0)
 
+	# ящики, которые привезли, через 40 с «уносят» (тают) — чтобы площадка не заваливалась
+	for c in _cargo:
+		if is_instance_valid(c):
+			var tw: Tween = c.create_tween()
+			tw.tween_interval(40.0)
+			tw.tween_property(c, "scale", Vector3.ZERO, 0.6)
+			tw.tween_callback(c.queue_free)
+	_cargo.clear()
+
+
+# РАЗГРУЗКА (ИЗМЕНЕНО 27.12.2026, 14:40): пока вертолёт стоит с работающим винтом, из его бока «выезжают» 3–4 ящика
+#   один за другим и встают штабелем рядом с площадкой; к штабелю подходит грузчик с ящиком в руках.
+#   _unload_left — сколько ящиков ещё выгрузить; _unload_t — таймер до следующего.
+var _cargo: Array = []
+var _unload_left := 0
+var _unload_t := 0.0
+var _unloader: Dictionary = {}
+
+# ИЗМЕНЕНО 27.12.2026, 18:20: ЗОЛОТОЙ ЯЩИК С ВЕРТОЛЁТА (событие 4). Стоит у штабеля, светится и покачивается.
+#   Нажал (castle._tap) → Profile.collect_crate() даёт топливо, ящик подпрыгивает и исчезает.
+#   Картинка — sheet_bonus_crate (ЗАДАНИЕ 13 ChatGPT); пока её нет — золотой куб со светом.
+const Effects = preload("res://scripts/td/effects.gd")   # звук «сундук открылся»
+var bonus_crate: Node3D = null
+
+func _spawn_bonus_crate(at: Vector3) -> void:
+	if bonus_crate:
+		return
+	var root := Node3D.new()
+	root.position = at + Vector3(0, 0.35, 0)
+	add_child(root)
+	const SheetB = preload("res://scripts/castle/sheet_building.gd")
+	if SheetB.has_sheet("sheet_bonus_crate"):
+		const Props = preload("res://scripts/td/sheet_props.gd")
+		Props.sprite(root, "sheet_bonus_crate", Vector3(0, -0.35, 0), 1.3)
+	else:
+		var box := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.9, 0.8, 0.9)
+		box.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(1.0, 0.78, 0.2)
+		m.emission_enabled = true
+		m.emission = Color(1.0, 0.7, 0.15)
+		m.emission_energy_multiplier = 0.8
+		box.material_override = m
+		box.position.y = 0.05
+		root.add_child(box)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.8, 0.3)
+	glow.omni_range = 3.0
+	glow.light_energy = 1.4
+	glow.position.y = 1.0
+	root.add_child(glow)
+	var tw := root.create_tween().set_loops()
+	tw.tween_property(root, "position:y", at.y + 0.55, 0.6).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(root, "position:y", at.y + 0.35, 0.6).set_trans(Tween.TRANS_SINE)
+	bonus_crate = root
+
+
+# Забрать ящик (зовёт castle._tap): подпрыгнул, исчез, топливо — в запас
+func collect_bonus_crate() -> void:
+	if bonus_crate == null:
+		return
+	Profile.collect_crate()
+	Effects.play_sound("chest_open")
+	var c := bonus_crate
+	bonus_crate = null
+	var tw := c.create_tween()
+	tw.tween_property(c, "position:y", c.position.y + 2.0, 0.35).set_trans(Tween.TRANS_BACK)
+	tw.parallel().tween_property(c, "scale", Vector3.ONE * 0.01, 0.35).set_delay(0.15)
+	tw.tween_callback(c.queue_free)
+
+
+func _start_unload() -> void:
+	_unload_left = randi_range(3, 4)
+	_unload_t = 2.5
+	if _unloader.is_empty():                       # грузчик — та же модель, что у рабочих двора
+		_unloader = _make_person("worker")
+		_unloader.node.visible = false
+	var side := _heli.global_transform.basis.x.normalized()
+	_unloader.node.position = _heli_pad + side * 6.0 - Vector3(0, PAD_TOP, 0)
+	_unloader.node.visible = true
+	_unloader.box.visible = false
+
+
+func _tick_unload(delta: float) -> void:
+	if _unload_left <= 0:
+		if not _unloader.is_empty() and _unloader.node.visible and _heli_t < 3.0:
+			_unloader.node.visible = false
+		return
+	_unload_t -= delta
+	var side := _heli.global_transform.basis.x.normalized()
+	var stack := _heli_pad + side * 3.6 - Vector3(0, PAD_TOP, 0)
+	# грузчик ходит между бортом вертолёта и штабелем
+	if not _unloader.is_empty():
+		var n: Node3D = _unloader.node
+		var goal: Vector3 = (_heli_pad + side * 1.6 - Vector3(0, PAD_TOP, 0)) if not _unloader.box.visible else stack + side * 0.8
+		var to := goal - n.position
+		to.y = 0
+		if to.length() > 0.2:
+			n.position += to.normalized() * minf(1.4 * 0.8 * delta, to.length())
+			n.rotation.y = atan2(to.x, to.z)
+			for li in _unloader.legs.size():              # ноги качаются в противофазе: левая вперёд — правая назад
+				_unloader.legs[li].rotation.x = sin(Time.get_ticks_msec() * 0.01) * 0.5 * (1.0 if li == 0 else -1.0)
+		else:
+			_unloader.box.visible = not _unloader.box.visible   # дошёл: у борта взял, у штабеля положил
+	if _unload_t > 0.0:
+		return
+	_unload_t = randf_range(2.5, 4.0)
+	_unload_left -= 1
+	if _unload_left == 0 and Profile.heli_crate_ready():   # ИЗМЕНЕНО 27.12.2026: каждая 5-я разгрузка — золотой ящик
+		_spawn_bonus_crate(stack + side * 2.4)
+	var crate := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.9, 0.7, 0.9)
+	crate.mesh = bm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load("res://assets/textures/gpt_wood_planks.png")
+	mat.albedo_color = Color(1.0, 0.92, 0.75)
+	crate.material_override = mat
+	add_child(crate)
+	var k := _cargo.size()
+	var final := stack + Vector3((k % 2) * 1.0 - 0.5, 0.35 + (k / 2) * 0.7, 0)
+	crate.position = _heli_pad + side * 1.2 + Vector3(0, 0.6, 0)   # из грузового люка
+	crate.rotation.y = randf_range(-0.2, 0.2)
+	var tw := crate.create_tween()
+	tw.tween_property(crate, "position", final, 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_cargo.append(crate)
+
 
 
 # ---------------------------------------------------------------
@@ -1211,22 +1430,43 @@ var _people: Array = []   # {node, legs, arms, box, route: [Vector3], i, wait, s
 # ИЗМЕНЕНО 24.12, 08:20: люди двора — готовые модели (PeopleModels): солдат = стрелок, офицер, рабочий с ящиком.
 #   Руки у моделей неподвижные (вылеплены в позе), поэтому "arms" пустой — качаются только ноги.
 func _make_person(role: String) -> Dictionary:
-	var kind: String = {"soldier": "rifleman", "officer": "officer", "worker": "worker"}[role]
+	# ИЗМЕНЕНО 28.12.2026, 22:30 (задание 19): + бегун (тот же солдат), командир строя, механик
+	var kind: String = {"soldier": "rifleman", "jogger": "rifleman", "drill": "rifleman", "officer": "officer",
+		"commander": "officer", "worker": "worker", "mechanic": "mechanic"}[role]
 	var p: Dictionary = PeopleModels.make(kind)
 	add_child(p.node)
-	return {"node": p.node, "legs": p.legs, "arms": [], "box": p.box, "role": role}
+	return {"node": p.node, "legs": p.legs, "arms": p.get("arms", []), "box": p.box, "role": role}
 
 
 func _build_yard_people() -> void:
 	var pc: Vector3 = castle.PLAZA_CENTER
 	# патруль: маршрут по прямоугольнику улиц (боковые улицы и поперечные), каждый со своего места
 	var loop := [Vector3(-12.0, 0, 11.6), Vector3(-12.0, 0, pc.z - castle.RING_R - 0.8), Vector3(12.0, 0, pc.z - castle.RING_R - 0.8), Vector3(12.0, 0, 11.6)]
-	for k in 3:
+	for k in 2:                                            # ИЗМЕНЕНО 28.12.2026, 22:30: патруль 3 → 2 (ещё двое теперь бегают)
 		var p := _make_person("soldier")
 		p.route = loop
-		p.i = k + 1
-		p.node.position = loop[k]
+		p.i = k * 2 + 1
+		p.node.position = loop[k * 2]
 		_add_person(p, 1.1)
+	# ИЗМЕНЕНО 28.12.2026, 22:30 (Никита: «солдаты бегают»): ПРОБЕЖКА — двое бегут тем же кругом, но вдвое быстрее
+	#   и навстречу патрулю (маршрут задом наперёд), руки работают сильнее, шаг чаще.
+	var back_loop := loop.duplicate()
+	back_loop.reverse()
+	for k in 2:
+		var j := _make_person("jogger")
+		j.route = back_loop
+		j.i = (k * 2 + 1) % back_loop.size()
+		j.node.position = back_loop[k * 2] + Vector3(0.6 * k, 0, 0)
+		_add_person(j, 2.6)
+	_build_drill()
+	# механик у Генераторов: стоит у стены здания и работает ключом
+	var m := _make_person("mechanic")
+	m.node.position = castle.PLOTS["power"] + Vector3(-3.4, 0, 0.6)
+	m.node.rotation.y = -PI * 0.5                           # лицом к зданию (+X)
+	m.route = [m.node.position]
+	m.i = 0
+	m["work"] = true
+	_add_person(m, 0.0)
 	# офицер перед штабом
 	var o := _make_person("officer")
 	o.route = [Vector3(-3.0, 0, castle.KEEP_POS.z + 6.0), Vector3(3.0, 0, castle.KEEP_POS.z + 6.0)]
@@ -1244,6 +1484,61 @@ func _build_yard_people() -> void:
 		_add_person(w, 0.9)
 
 
+# ИЗМЕНЕНО 28.12.2026, 22:30 (Никита: «по центру ряды солдат учатся, офицер даёт команды»). СТРОЕВАЯ ПОДГОТОВКА.
+#   4 солдата в 2 ряда стоят лицом к командиру. Цикл (DRILL_STEPS): шагом на месте → поворот кругом → шагом на месте →
+#   поворот обратно → стоят «смирно». Перед каждой сменой командир поднимает руку — «команда!».
+#   Солдаты строя — в _drill (не в _people): у них нет маршрута, их двигает _update_drill.
+const DRILL_CENTER := Vector3(-3.5, 0, -1.0)
+const DRILL_STEPS := [["march", 4.0], ["turn", 1.0], ["march", 4.0], ["turn", 1.0], ["stand", 3.0]]
+var _drill: Array = []
+var _drill_cmd: Dictionary = {}
+var _drill_step := 0
+var _drill_t := 0.0
+var _drill_face := 0.0          # куда смотрит строй (радианы): 0 — на командира
+
+func _build_drill() -> void:
+	for r in 2:
+		for c in 2:
+			var d := _make_person("drill")
+			d.node.position = DRILL_CENTER + Vector3((c - 0.5) * 1.3, 0, r * 1.4)
+			d.node.rotation.y = 0.0                     # модель смотрит в −Z — на командира
+			Settings.extra(d.node)
+			_drill.append(d)
+	_drill_cmd = _make_person("commander")
+	_drill_cmd.node.position = DRILL_CENTER + Vector3(0, 0, -3.2)
+	_drill_cmd.node.rotation.y = PI                     # лицом к строю (+Z)
+	Settings.extra(_drill_cmd.node)
+	_drill_t = DRILL_STEPS[0][1]
+
+
+func _update_drill(delta: float) -> void:
+	if _drill.is_empty() or not _drill_cmd.node.visible:
+		return
+	_drill_t -= delta
+	var step: String = DRILL_STEPS[_drill_step][0]
+	if _drill_t <= 0.0:
+		_drill_step = (_drill_step + 1) % DRILL_STEPS.size()
+		_drill_t = DRILL_STEPS[_drill_step][1]
+		step = DRILL_STEPS[_drill_step][0]
+		if step == "turn":
+			_drill_face = PI - _drill_face if _drill_face < 0.1 else 0.0
+	# командир: за 0.8 с до смены — правая рука вверх («Кру-гом!»), потом опускает
+	var cmd_arm: Node3D = _drill_cmd.arms[1] if _drill_cmd.arms.size() > 1 else null
+	if cmd_arm:
+		var up := 2.6 if _drill_t < 0.8 else 0.0
+		cmd_arm.rotation.x = lerpf(cmd_arm.rotation.x, up, minf(1.0, delta * 8.0))
+	var t := Time.get_ticks_msec() * 0.001
+	for d in _drill:
+		d.node.rotation.y = lerp_angle(d.node.rotation.y, _drill_face, minf(1.0, delta * 6.0))
+		var swing := sin(t * 6.0) * 0.55 if step == "march" else 0.0
+		if d.legs.size() == 2:
+			d.legs[0].rotation.x = lerpf(d.legs[0].rotation.x, swing, minf(1.0, delta * 10.0))
+			d.legs[1].rotation.x = lerpf(d.legs[1].rotation.x, -swing, minf(1.0, delta * 10.0))
+		if d.arms.size() == 2:
+			d.arms[0].rotation.x = lerpf(d.arms[0].rotation.x, -swing * 0.6, minf(1.0, delta * 10.0))
+			d.arms[1].rotation.x = lerpf(d.arms[1].rotation.x, swing * 0.6, minf(1.0, delta * 10.0))
+
+
 func _add_person(p: Dictionary, speed: float) -> void:
 	p["wait"] = randf_range(0.0, 2.0)
 	p["speed"] = speed * randf_range(0.9, 1.1)
@@ -1253,9 +1548,19 @@ func _add_person(p: Dictionary, speed: float) -> void:
 
 
 func _update_yard_people(delta: float) -> void:
+	_update_drill(delta)   # ИЗМЕНЕНО 28.12.2026, 22:30: строй и командир
 	for p in _people:
 		var node: Node3D = p.node
 		if not node.visible:             # ИЗМЕНЕНО 25.12, 18:00: выключен на «Низкой» — не считать
+			continue
+		if p.get("work", false):
+			# ИЗМЕНЕНО 28.12.2026, 22:30: МЕХАНИК крутит ключом — правая рука вперёд и короткими рывками вверх-вниз,
+			#   иногда наклоняется к узлу. Двигается только рука, сам он стоит на месте.
+			var tt: float = Time.get_ticks_msec() * 0.001 + float(p.phase)
+			if p.arms.size() == 2:
+				p.arms[1].rotation.x = 1.1 + absf(sin(tt * 3.0)) * 0.45
+				p.arms[0].rotation.x = 0.5
+			node.rotation.x = 0.18 + sin(tt * 0.4) * 0.08
 			continue
 		if p.wait > 0.0:
 			p.wait -= delta
@@ -1281,10 +1586,16 @@ func _update_yard_people(delta: float) -> void:
 		var dir := to.normalized()
 		node.position += dir * p.speed * delta
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(dir.x, dir.z) + PI, minf(1.0, delta * 6.0))
-		p.phase += delta * 7.0 * p.speed
-		var swing := sin(p.phase) * 0.5
+		var run: bool = p.role == "jogger"
+		p.phase += delta * (4.5 if run else 7.0) * p.speed
+		var swing := sin(p.phase) * (0.75 if run else 0.5)
 		p.legs[0].rotation.x = swing
 		p.legs[1].rotation.x = -swing
+		# ИЗМЕНЕНО 28.12.2026, 22:30: у настоящих моделей машут и руки — навстречу ногам (левая нога вперёд — правая рука вперёд).
+		#   С ящиком руки держат ящик (позу ставит PeopleModels), поэтому их не трогаем.
+		if p.arms.size() == 2 and not (p.box and p.box.visible):
+			p.arms[0].rotation.x = -swing * (1.1 if run else 0.6)
+			p.arms[1].rotation.x = swing * (1.1 if run else 0.6)
 
 
 

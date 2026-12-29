@@ -36,7 +36,11 @@ const BOSS_TOKENS := [3, 5, 8]      # жетоны героя за каждог�
 # ИЗМЕНЕНО 26.12.2026, 13:20 (Никита: «9 боссов, чтобы менялись рандомно»): по три босса на этап, в вылазку попадает один случайный из тройки.
 #   Почему по этапам, а не «любой из девяти»: сила боссов рассчитана на этап, иначе первым мог бы выйти самый трудный.
 const BOSSES := [["boss1", "boss4", "boss7"], ["boss2", "boss5", "boss8"], ["boss3", "boss6", "boss9"]]
-const CAM_OFF := Vector3(0, 21.7, 12.6)   # было (0, 15.5, 9): камера в 1.4 раза дальше, фигуры на экране меньше
+# ИЗМЕНЕНО 26.12.2026, 20:00 (Никита: «поле больше, фигуры меньше — этого нет»). Раньше просто отодвинули камеру в 1.4 раза:
+#   уменьшилось ВСЁ — и фигуры, и комната, поэтому разницы не видно. Теперь сами фигуры на 30 % меньше (FIG), а камера чуть ближе —
+#   комната на экране такая же большая, а люди и зомби в ней — заметно меньше.
+const FIG := 0.7
+const CAM_OFF := Vector3(0, 19.0, 11.0)
 
 var room: Node3D
 var hero: Node3D
@@ -66,6 +70,7 @@ var _search_t := 0.0
 var _drops: Array = []              # {node, id, p, t}: вещи на полу
 var _bait := {}                     # приманка: {node, p, left}
 var _hearts: Control
+var _topbar: Dictionary              # ИЗМЕНЕНО 29.12.2026, 16:40: общая верхняя панель (как на базе и в бою)
 var _ring: Control
 var _path_t := 0.0
 var _pending_spawn := 0             # зомби, которые сейчас «проявляются»
@@ -90,6 +95,21 @@ var _red: TextureRect
 var _choice_shade: Control          # открытое окно выбора (навык или оружие)
 var _menu_from := 0                 # с какого места в _ui начинаются настройки и красная кнопка
 
+# ИЗМЕНЕНО 26.12.2026, 22:45 (План 3): то, что нужно новому режиму «Склад» (warehouse.gd — наследник этого файла).
+#   В старой вылазке всё выключено: стрельба автоматическая, зомби сразу бегут на героя, шум ничего не делает.
+var manual_fire := false            # стрелять только по кнопке
+var fire_held := false              # кнопку сейчас держат
+var again_scene := "res://scenes/raid.tscn"   # кнопка «Ещё раз» в итогах ведёт сюда
+var ai_mode := false                # у зомби есть «мозг»: спят, бродят, слышат, видят
+func noise(_p: Vector3, _r: float, _alarm: float) -> void:
+	pass
+func aim_target(from: Vector3, far: float) -> Node3D:
+	return hero._nearest(from, far)
+func on_spotted(_z: Node3D) -> void:
+	pass
+func view_k() -> float:
+	return 1.0
+
 
 func _ready() -> void:
 	var sfx = SfxScript.new()
@@ -106,6 +126,8 @@ func _ready() -> void:
 	plan_rooms = randi_range(ROOMS_MIN, ROOMS_MAX)
 	_heal_in = randi_range(5, 7)
 	_next_room(true)
+	if Profile.raid_hungry:                       # ИЗМЕНЕНО 27.12.2026: напоминание, почему герой медленнее
+		get_tree().create_timer(1.2).timeout.connect(func(): say(tr("RAID_HUNGRY_SAY")))
 
 
 # ===============================================================
@@ -270,6 +292,12 @@ func _on_died(z) -> void:
 		"bomber":                                           # взрывается всегда: убили издалека — заденет своих, это на руку
 			_blast.call_deferred(z.position, 2.2, 45.0, 20.0)
 	# ИЗМЕНЕНО 26.12.2026, 15:08: ВЫПАЛО ИЗ ВРАГА. Крупный — чаще. Лежит на полу, подойди — заберёшь.
+	# ИЗМЕНЕНО 28.12.2026 (Никита: «патроны — только с армейских зомби»): щитовик, стрелок, джаггернаут-сапёр
+	#   и миномётчик носили оружие — с них всегда 2–5 патронов (сразу в запас базы).
+	if z.variant in ["riot", "gunner", "juggernaut", "mortar"]:
+		var am := randi_range(2, 5)
+		Profile.resources.stone += am
+		Effects.float_text(self, z.position + Vector3(0, 2.6, 0), "+%d %s" % [am, tr("Ammo")], Color(0.95, 0.8, 0.35), 56)
 	var fat: float = clampf(Zombie.STATS[z.variant].cost / 4.0, 0.25, 2.0)
 	var luck_k: float = 1.0 + hero.val("luck") / 100.0
 	if randf() < 0.012 * fat * luck_k and hero.hp < hero.max_hp:
@@ -330,6 +358,9 @@ func _tick_search(delta: float) -> void:
 	if c != _search_c:
 		_search_c = c
 		_search_t = 0.0
+		if c.x >= 0:
+			Effects.play_sound("search")                    # ИЗМЕНЕНО 26.12.2026, 19:20: шорох — герой начал рыться
+	hero.set_searching(c.x >= 0)                            # ИЗМЕНЕНО 26.12.2026, 21:00: анимация обыска
 	if c.x < 0:
 		_ring.value = 0.0
 		return
@@ -339,10 +370,13 @@ func _tick_search(delta: float) -> void:
 	if _search_t < SEARCH_TIME:
 		return
 	var at: Vector3 = room.cell_pos(c)
+	var kind: String = room.loot.get(c, {}).get("kind", "")
 	var got: String = room.search(c, 1.0 + hero.val("luck") / 100.0)
+	hero.set_searching(false)
 	_search_c = Vector2i(-1, -1)
 	_ring.value = 0.0
-	Effects.play_sound("reload")
+	# ИЗМЕНЕНО 26.12.2026, 19:20: дверца открывается своим звуком — сейф, шкафчик/аптечка, ящик стола/инструментов, остальное шуршит
+	Effects.play_sound({"$": "safe", "L": "locker", "+": "locker", "D": "drawer", "T": "drawer"}.get(kind, "search"))
 	Effects.burst(self, at + Vector3(0, 1.0, 0), Color(0.75, 0.68, 0.5), 6, 0.08)      # облачко пыли
 	match got:
 		"part": drop(Profile.PARTS.pick_random(), at)
@@ -358,6 +392,17 @@ func drop(id: String, p: Vector3) -> void:
 	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	s.shaded = false
 	add_child(s)
+	# ИЗМЕНЕНО 26.12.2026, 19:00 (задание 8, часть C): мягкое свечение за вещью (t8_drop_glow) — её видно на тёмном полу.
+	#   Дочерний спрайт тоже повёрнут к камере, но рисуется раньше (render_priority −1), поэтому остаётся сзади.
+	if ResourceLoader.exists("res://assets/ui/drops/_glow.png"):
+		var glow := Sprite3D.new()
+		glow.texture = load("res://assets/ui/drops/_glow.png")
+		glow.pixel_size = 1.7 / glow.texture.get_width() / s.scale.x
+		glow.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		glow.shaded = false
+		glow.render_priority = -1
+		glow.modulate = Color(1, 1, 1, 0.85)
+		s.add_child(glow)
 	var to: Vector3 = room.push_out(p + Vector3(-signf(p.x) * 1.3 if absf(p.x) > 6.5 else randf_range(-0.6, 0.6), 0, 0.9 if p.z < -room.rows + 1.5 else 0.0), 0.5)
 	s.position = p + Vector3(0, 1.0, 0)
 	var tw := s.create_tween()                              # дуга: вбок ровно, вверх-вниз по синусу
@@ -394,7 +439,7 @@ func _collect(id: String) -> void:
 	match id:
 		"heart":
 			hero.heal(1)
-			Effects.play_sound("ui_coin")
+			Effects.play_sound("heal")                      # ИЗМЕНЕНО 26.12.2026, 19:20
 		"caps":
 			var n := randi_range(4, 9) + stage * 3
 			caps += n
@@ -406,7 +451,7 @@ func _collect(id: String) -> void:
 			Effects.float_text(self, over_head, "+1 " + tr("Tokens"), Color(0.6, 0.85, 1.0), 56)
 		_:
 			found[id] = found.get(id, 0) + 1
-			Effects.play_sound("ui_coin")
+			Effects.play_sound("pickup")                    # ИЗМЕНЕНО 26.12.2026, 19:20: деталь — свой звук подбора
 			Effects.float_text(self, over_head, "+1 " + tr("PART_" + id), Color(1.0, 0.85, 0.4), 60)
 	_refresh_parts()
 
@@ -416,7 +461,7 @@ func _tick_station() -> void:
 	if not _is_heal or _healed or room.station == null or hero.position.distance_to(room.station.position) > 2.0:
 		return
 	_healed = true
-	Effects.play_sound("new_level")
+	Effects.play_sound("heal")                              # ИЗМЕНЕНО 26.12.2026, 19:20: колокольчик лечения
 	hero.heal(HEAL_ROOM)
 	say(tr("RAID_HEALED") % HEAL_ROOM)
 
@@ -605,7 +650,9 @@ func hero_shot(from: Vector3, dir: Vector3, dmg: float, weapon: String = "rifle"
 #   ИЗМЕНЕНО 26.12.2026, 13:20: blade = true — летящий тесак (боссы «Мясник» и «Вожак»)
 func enemy_shot(from: Vector3, dir: Vector3, speed: float, dmg: float, fire: bool = false, blade: bool = false, look: String = "") -> void:
 	var n: Node3D
-	if fire or blade or look != "":                         # look: "tracer" — пуля стрелка, "rock" — кусок бетона
+	if look in ["tracer", "rock"]:                          # ИЗМЕНЕНО 26.12.2026, 19:10 (задание 8, часть D): пуля стрелка и обломок — рисунки ChatGPT
+		n = _shot_sprite("bullet" if look == "tracer" else "rock", 0.55 if look == "tracer" else 0.6)
+	elif fire or blade or look != "":                         # look: "tracer" — пуля стрелка, "rock" — кусок бетона
 		n = MeshInstance3D.new()
 		n.mesh = _bullet_mesh(look if look != "" else ("blade" if blade else "fireball"))
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -613,6 +660,19 @@ func enemy_shot(from: Vector3, dir: Vector3, speed: float, dmg: float, fire: boo
 		n = Effects.acid_sac(0.62)
 	_add_bullet(n, from, dir * speed, 3.0, dmg, false)
 	_bullets[-1].kind = look if look != "" else ("blade" if blade else ("fire" if fire else "slime"))
+
+
+# Снаряд-картинка, всегда повёрнутая к камере. size — длина в метрах.
+func _shot_sprite(name: String, size: float) -> Node3D:
+	var sp := Sprite3D.new()
+	sp.texture = load("res://assets/textures/fx/shot_%s.png" % name)
+	sp.pixel_size = size / sp.texture.get_width()
+	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sp.shaded = false
+	sp.position.y = 0.0
+	var holder := Node3D.new()                              # _add_bullet крутит узел по направлению — спрайт внутри не мешает
+	holder.add_child(sp)
+	return holder
 
 
 func _add_bullet(n: Node3D, from: Vector3, vel: Vector3, life: float, dmg: float, mine: bool) -> void:
@@ -727,11 +787,11 @@ var _pool_tick := 0.0
 
 func slime_pool(p: Vector3, r: float, time: float) -> void:
 	var s := Sprite3D.new()
-	s.texture = load("res://assets/textures/fx/acid_splash.png")
+	s.texture = load("res://assets/textures/decals/%s.png" % ["s7_pool_1", "s7_pool_2"].pick_random())   # ИЗМЕНЕНО 26.12.2026, 19:10: лужи слизи ChatGPT
 	s.pixel_size = r * 2.2 / s.texture.get_width()
 	s.axis = Vector3.AXIS_Y
 	s.shaded = false
-	s.modulate = Color(0.85, 1.0, 0.7, 0.9)
+	s.modulate = Color(1, 1, 1, 0.92)
 	add_child(s)
 	s.position = Vector3(clampf(p.x, -7.9, 7.9), 0.03 + _pools.size() * 0.0007, p.z)
 	s.rotation.y = randf() * TAU
@@ -922,6 +982,8 @@ func lob(from: Vector3, to: Vector3, time: float) -> void:
 	var tw := n.create_tween()
 	tw.tween_method(func(k: float): n.position = from.lerp(to, k) + Vector3(0, sin(k * PI) * 6.0, 0), 0.0, 1.0, time)
 	tw.tween_callback(n.queue_free)
+	# ИЗМЕНЕНО 26.12.2026, 19:20: свист мины на спуске (звук 1.3 с, поэтому начинаем на середине полёта)
+	get_tree().create_timer(maxf(time - 1.25, 0.0)).timeout.connect(func(): Effects.play_sound("mortar_land"))
 
 
 func _warn(mesh: Mesh, p: Vector3, rot: float, time: float) -> void:
@@ -942,10 +1004,15 @@ func _warn(mesh: Mesh, p: Vector3, rot: float, time: float) -> void:
 #   чёрная, у токсичных и раздутых — зелёная. Картинка каждый раз случайная.
 func _decal_blood(p: Vector3, size: float, who: String = "") -> void:
 	if who in ["toxic", "trebuchet", "boss2", "boss9"]:
-		_decal("../fx/acid_splash", p, size, Color(0.6, 0.8, 0.4, 0.9))
+		_decal(["s7_splat_1", "s7_splat_2"].pick_random(), p, size)   # ИЗМЕНЕНО 26.12.2026, 19:10: зелёные брызги ChatGPT
 		return
-	var tex: String = ["blood_splatter_1", "blood_splatter_2"].pick_random() if size < 1.5 else ["blood_pool", "blood_splatter_2", "blood_drag"].pick_random()
-	_decal(tex, p, size * randf_range(0.85, 1.25), Color(0.25, 0.2, 0.22) if who in ["riot", "juggernaut", "boss1", "boss3", "boss6"] else Color(1, randf_range(0.75, 1.0), 0.9))
+	# ИЗМЕНЕНО 26.12.2026, 19:10 (задание 7, часть F): новые пятна ChatGPT — 4 брызги, 2 лужи, след волочения, взрыв крови;
+	#   у бронированных и боссов — своя чёрная кровь (b7_black), а не перекрашенная красная.
+	if who in ["riot", "juggernaut", "boss1", "boss3", "boss6"]:
+		_decal(["b7_black_1", "b7_black_2"].pick_random(), p, size * randf_range(0.85, 1.25))
+		return
+	var tex: String = ["b7_splat_1", "b7_splat_2", "b7_splat_3", "b7_splat_4"].pick_random() if size < 1.5 else ["b7_pool_1", "b7_pool_2", "b7_trail", "b7_burst"].pick_random()
+	_decal(tex, p, size * randf_range(0.85, 1.25), Color(1, randf_range(0.85, 1.0), 0.95))
 
 
 func _decal(tex: String, p: Vector3, size: float, tint: Color = Color.WHITE) -> void:
@@ -1064,6 +1131,8 @@ func finish(won: bool) -> void:
 	if won:
 		_bank()
 	Effects.play_sound("victory" if won else "defeat")
+	if won:                                                 # ИЗМЕНЕНО 26.12.2026, 19:20: тихие аплодисменты под мелодию победы (задание 5)
+		Effects.play_sound("applause")
 	await get_tree().create_timer(1.4).timeout
 	var w := GameMenu.window(_ui)
 	w.shade.gui_input.disconnect(w.shade.gui_input.get_connections()[0].callable)   # это окно мимо кнопок не закрыть
@@ -1087,7 +1156,7 @@ func finish(won: bool) -> void:
 	if not won and (tokens > 0 or caps > 0 or not found.is_empty()):
 		row.modulate = Color(0.45, 0.45, 0.5)
 		box.add_child(Cards._center(tr("RAID_LOOT_LOST"), 22, Color(1.0, 0.45, 0.35)))
-	for b in [[tr("RAID_AGAIN"), "green", "res://scenes/raid.tscn"], [tr("To the castle"), "main", "res://scenes/hub.tscn"]]:
+	for b in [[tr("RAID_AGAIN"), "green", again_scene], [tr("To the castle"), "main", "res://scenes/hub.tscn"]]:
 		var btn := Button.new()
 		btn.text = b[0]
 		GameMenu._big(btn)
@@ -1103,7 +1172,7 @@ func _bank() -> void:
 		Profile.parts[id] = Profile.parts.get(id, 0) + found[id]
 	if tokens > 0:
 		Profile.add_tokens(hero.id, tokens)                 # ИЗМЕНЕНО 26.12.2026, 15:08: жетоны — тому, кем играл (раньше всё шло Саржу)
-	Profile.resources.gold += caps
+	Profile.resources.stone += caps        # ИЗМЕНЕНО 27.12.2026: найденное «крышками» в вылазке идёт в ПАТРОНЫ (крышек больше нет)
 	Profile.raid_rank = mini(Profile.raid_rank + 1, 20)     # прошёл — в следующий раз враги сильнее
 	Profile._save()
 
@@ -1136,24 +1205,41 @@ func _build_ui() -> void:
 	_red.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_red.modulate.a = 0.0
 	_ui.add_child(_red)
-	# верх: здоровье и опыт слева, комната по центру, найденные детали под ними
+	# ИЗМЕНЕНО 29.12.2026, 16:40 (Никита: «в вылазках — один общий худ, это же то же самое»):
+	#   сверху та же панель, что на базе и в бою: портрет + полоска уровня, манометр угрозы, ресурсы, красная кнопка,
+	#   те же царапины и дырки. Своё у вылазки — только то, чего нет на других экранах:
+	#     • сердца — в верхнем ряду панели (в бою там пусто);
+	#     • опыт вылазки, номер комнаты и найденные детали — сразу ПОД панелью.
+	var options := GameMenu.build_options(_ui, true, func():
+		if not over:
+			over = true                                     # ИЗМЕНЕНО 26.12.2026, 13:20: добычу не сохраняем — см. _bank()
+		Curtain.go("res://scenes/hub.tscn"))
+	_topbar = GameMenu.top_bar(func(): options.visible = true)
+	_ui.add_child(_topbar.root)
+	GameMenu.refresh_res(_topbar)
+	GameMenu.hud_wear(_topbar)
+	var gauge = preload("res://scripts/ui/threat_gauge.gd").new()   # манометр — как в бою: только показывает
+	_topbar.slot1.add_child(gauge)
+	gauge.value = Profile.threat
 	_hearts = HeartRow.new()                                # ИЗМЕНЕНО: вместо полоски «100 / 100» — сердца
-	_hearts.position = Vector2(18, 16)
-	_ui.add_child(_hearts)
+	_hearts.fit_width = 300.0
+	_hearts.custom_minimum_size = Vector2(300, 30)
+	_topbar.slot2.add_child(_hearts)
 	_ring = SearchRing.new()
 	_ui.add_child(_ring)
-	_xp_bar = _bar(Vector2(20, 84), Vector2(270, 14), Color(0.3, 0.7, 1.0))
-	_room_label = GameMenu._label("", 21, Cards.GOLD)
+	var under := GameMenu.TOP_BAR_H + 6.0                   # первая строка под панелью
+	_xp_bar = _bar(Vector2(20, under + 4), Vector2(270, 12), Color(0.3, 0.7, 1.0))
+	_room_label = GameMenu._label("", 20, Cards.GOLD)
 	_room_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_room_label.offset_left = -440
-	_room_label.offset_right = -92
-	_room_label.offset_top = 26
+	_room_label.offset_left = -420
+	_room_label.offset_right = -20
+	_room_label.offset_top = under - 4
 	_room_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_ui.add_child(_room_label)
 	_parts_box = HBoxContainer.new()
-	_parts_box.position = Vector2(20, 106)
+	_parts_box.position = Vector2(20, under + 24)
 	_ui.add_child(_parts_box)
-	_boss_bar = _bar(Vector2(60, 140), Vector2(600, 26), Color(0.7, 0.15, 0.75))
+	_boss_bar = _bar(Vector2(60, under + 72), Vector2(600, 26), Color(0.7, 0.15, 0.75))
 	_boss_bar.visible = false
 	_ult = RoundButton.new(120.0)
 	_ult.icon_tex = load("res://assets/ui/heroes/ult_%s.png" % hero.id)
@@ -1167,12 +1253,10 @@ func _build_ui() -> void:
 	_say.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_say.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_ui.add_child(_say)
-	# настройки: то же окно и та же красная кнопка, что в бою. Открыто — игра на паузе
-	_menu_from = _ui.get_child_count()
-	var options := GameMenu.build_options(_ui, true, func():
-		if not over:
-			over = true                                     # ИЗМЕНЕНО 26.12.2026, 13:20: добычу не сохраняем — см. _bank()
-		Curtain.go("res://scenes/hub.tscn"))
+	# настройки: то же окно и та же красная кнопка, что в бою (кнопка теперь внутри общей панели). Открыто — игра на паузе
+	_ui.move_child(_topbar.root, -1)                        # панель и окно настроек — поверх игровых надписей
+	_ui.move_child(options, -1)
+	_menu_from = _topbar.root.get_index()                   # выбор карточки встаёт ПОД ними (см. _menu_from)
 	# предупреждение прямо над красной кнопкой выхода: чтобы никто не потерял добычу случайно
 	var menu_box: Node = options.get_child(0).get_child(0)
 	var warn := Cards._center(tr("RAID_LEAVE_WARN"), 20, Color(1.0, 0.55, 0.45))
@@ -1182,12 +1266,6 @@ func _build_ui() -> void:
 	options.visibility_changed.connect(func():
 		if is_inside_tree() and not Curtain.busy:           # выбор карточки ещё открыт — пауза остаётся
 			get_tree().paused = options.visible or (is_instance_valid(_choice_shade) and not _choice_shade.is_queued_for_deletion()))
-	var red = preload("res://scripts/ui/red_button.gd").new()
-	red.size = Vector2(62, 62)
-	red.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	red.position = Vector2(-76, 12)
-	red.pressed.connect(func(): options.visible = true)
-	_ui.add_child(red)
 	_black = ColorRect.new()                                # затемнение между комнатами
 	_black.color = Color(0, 0, 0, 0)
 	_black.set_anchors_preset(Control.PRESET_FULL_RECT)

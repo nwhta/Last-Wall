@@ -13,6 +13,17 @@
 extends Node3D
 
 signal plot_selected(id: String)
+signal trader_tapped                  # ИЗМЕНЕНО 27.12.2026: нажали на фургон торговца
+signal built                          # ИЗМЕНЕНО 29.12.2026: база достроена (см. _step)
+# ИЗМЕНЕНО 29.12.2026 (Никита: «баррикады на загрузке зависают, потом загружается — надо синхронно, размеренно»).
+#   База строилась ОДНИМ кадром (~4 с на компьютере): всё это время экран загрузки не мог перерисоваться и замирал.
+#   Теперь, если async_build = true (его ставит hub.gd, пока закрыт занавес загрузки), между шагами постройки
+#   отдаём кадр: экран загрузки успевает нарисоваться, а полоска двигается вместе с настоящей постройкой.
+#   В обычной игре async_build = false — база строится сразу, как раньше.
+var async_build := false
+var is_built := false
+var _steps_done := 0
+const BUILD_STEPS := 16               # сколько раз вызывается _step за постройку (для полоски загрузки)
 
 const Effects = preload("res://scripts/td/effects.gd")
 const CastleLifeScript = preload("res://scripts/castle/castle_life.gd")   # ИЗМЕНЕНО (22:26): дорожки, ларьки, стража
@@ -31,10 +42,22 @@ const PLOTS := {
 	#   и один участок у задней стены слева от штаба. Центр двора свободен: площадь, кольцо танка, улица.
 	# ИЗМЕНЕНО 25.12, 23:30 (План 1): участков 7 вместо 13 (штаб — отдельно, KEEP_POS). Ряды те же, шаг 6.5 → 9 м:
 	#   здания не сливаются в сплошную стенку, и будет место для подсказок-голограмм.
-	"radio": Vector3(-17.0, 0, -22.0),    "lab": Vector3(17.0, 0, -22.0),
-	"market": Vector3(17.0, 0, -13.0),    # слева напротив — вертолётная площадка радиовышки (PAD_POS)
-	"armory": Vector3(-17.0, 0, -4.0),    "sawmill": Vector3(17.0, 0, -4.0),
-	"workshop": Vector3(-17.0, 0, 5.0),   "power": Vector3(17.0, 0, 5.0),
+
+
+
+
+	# ИЗМЕНЕНО 27.12.2026, 16:00 (Никита утвердил раскладку, claude/plan_4.md «Решения по базе»):
+	#   вверху по центру — Штаб (KEEP_POS); левый ряд — Радиовышка, вертолётная площадка, Казарма, Мастерская;
+	#   правый ряд — длинный Склад, Генераторы, Оружейный цех (новое, патроны); в центре двора — Лаборатория;
+	#   у улицы от ворот — Торговый пост; СНАРУЖИ левой стены — Ферма (новое, еда).
+	"radio": Vector3(-17.0, 0, -22.0),
+	"armory": Vector3(-17.0, 0, -2.0), "workshop": Vector3(-17.0, 0, 8.0),
+	"sawmill": Vector3(17.0, 0, -18.0), "power": Vector3(17.0, 0, -5.0), "gunworks": Vector3(17.0, 0, 6.0),
+	"lab": Vector3(-7.0, 0, -11.0),
+	"market": Vector3(6.0, 0, 9.0),
+	# ИЗМЕНЕНО 27.12.2026, 23:35 (Никита: «здания за оградой убрать — ферма одна снаружи не смотрится»):
+	#   ферма переехала ВНУТРЬ базы, на свободное место двора справа от Лаборатории (было −38, за левой стеной).
+	"farm": Vector3(6.0, 0, -8.0),
 }
 # Вертолётная площадка — больше не отдельное здание, а часть Радиовышки: построил вышку → рядом появилась
 #   площадка того же уровня. На ней садится вертолёт (castle_outpost.gd). Нажатие на неё открывает Радиовышку.
@@ -59,7 +82,9 @@ const WALL_P2 := 0.52
 const HILL := 0.0                                 # ИЗМЕНЕНО 23.12, 23:20 (Никита: «холмик убираем»): база на ровной земле (было 1.4 м). Все, кто читает HILL (поля вокруг, танк, грузовик), сами опустились/поднялись
 const SLOPE := 7.0                                # ширина земляного откоса снаружи стены
 const CAMERA_LOOK := Vector3(0, 0, -6)
-const CAMERA_POS := Vector3(0, 47, 37)            # выше и дальше — замок стал больше
+# ИЗМЕНЕНО 29.12.2026 (Никита: «я отдалил камеру максимум — приблизим на 50 %»): прежний максимум был ×1.5 от (0, 47, 37),
+#   половина — ×0.75. Это теперь и обычный вид, и самый дальний: дальше камеру не отпускаем (ZOOM_MAX = 1).
+const CAMERA_POS := CAMERA_LOOK + Vector3(0, 53, 43) * 0.75   # = (0, 39.75, 26.25); было (0, 47, 37)
 const ROOF := Color(0.26, 0.28, 0.3)              # ИЗМЕНЕНО 23.12, 04:20 (Last Wall): крыши — тёмная сталь (было: медь с патиной)
 const EraScript = preload("res://scripts/castle/castle_era.gd")
 const TexLib = preload("res://scripts/castle/tex_lib.gd")
@@ -84,8 +109,8 @@ const WALL_H := 3.3                               # высота стены до
 # Камера всегда смотрит сверху-сбоку на точку _cam_target; расстояние = смещение × _cam_zoom.
 # ИЗМЕНЕНО (решение Никиты 21.12, 22:58): ближе 0.55 не пускаем — иначе видно, что люди low-poly
 # (цилиндр + шарик). С 0.55 они читаются как живые фигурки — иллюзия города сохраняется.
-const ZOOM_MIN := 0.3    # ИЗМЕНЕНО 24.12, 01:50 (Никита: «приближать больше»): было 0.55
-const ZOOM_MAX := 1.5
+const ZOOM_MIN := 0.4    # ИЗМЕНЕНО 29.12.2026: 0.3 от старого вида = 0.4 от нового (приближение то же, что было)
+const ZOOM_MAX := 1.0    # ИЗМЕНЕНО 29.12.2026: было 1.5 — дальше обычного вида не отдаляем
 # ИЗМЕНЕНО (22:58): ПЛАВНАЯ КАМЕРА.
 #  • Пальцы меняют не саму камеру, а ЦЕЛЬ (_goal_target, _goal_zoom). Камера каждый кадр подъезжает
 #    к цели на долю пути (CAM_SMOOTH) — получается мягкое «догоняние» вместо рывков.
@@ -134,7 +159,13 @@ const OutsideScript = preload("res://scripts/castle/castle_outside.gd")
 var _crowd: AudioStreamPlayer
 # ИЗМЕНЕНО 26.12.2026, 13:20 (Никита: «круг в центре убрать, на его месте здания; главное здание с флагом убрать — штаб строим сами»):
 #   Штаб переехал в самый центр базы. Пока не построен — пустая площадка со знаком «офицерская фуражка».
-const KEEP_POS := Vector3(0, 0, -6)             # центр донжона (теперь — штаба)
+const FarmCrew = preload("res://scripts/castle/farm_crew.gd")   # ИЗМЕНЕНО 27.12.2026: работники фермы
+# ИЗМЕНЕНО 27.12.2026, 17:40 (ЗАДАНИЕ 11 ChatGPT): ЗДАНИЯ ИЗ КАРТИНОК (sheet_building.gd). id здания → имя листа ChatGPT.
+#   Есть лист — строим «коробку» из нарисованных видов в настоящих метрах; нет — старая модель .glb, как раньше.
+const SheetB = preload("res://scripts/castle/sheet_building.gd")
+const SHEETS := {"boiler": "hq", "armory": "barracks", "sawmill": "storage", "workshop": "workshop", "lab": "lab",
+	"power": "power", "radio": "radio", "market": "market", "farm": "farm", "gunworks": "ammo"}
+const KEEP_POS := Vector3(0, 0, -24)            # ИЗМЕНЕНО 27.12.2026: Штаб — большое длинное здание ВВЕРХУ по центру (было в центре двора)
 const ModelTex = preload("res://scripts/castle/model_tex.gd")
 const Maps = preload("res://scripts/td/maps.gd")   # ИЗМЕНЕНО 23.12, 05:20: текстура земли (_tex)   # ИЗМЕНЕНО 23.12, 04:20 (Last Wall): текстуры на модели по имени материала
 # id здания в игре → имя модели (bld_<имя>_1.glb / _3.glb)
@@ -142,7 +173,8 @@ const Maps = preload("res://scripts/td/maps.gd")   # ИЗМЕНЕНО 23.12, 05:
 #   файлы bld2_<имя>_<уровень>.glb, отдельная модель на КАЖДЫЙ из 3 уровней (раньше — 2 варианта на 5 уровней).
 # ИЗМЕНЕНО 25.12, 23:30: 7 зданий на участках (модели убранных зданий остались в папке, но больше не загружаются)
 const BUILDING_MODELS := {"sawmill": "scrapyard", "market": "tradepost", "workshop": "engineering", "lab": "lab",
-	"power": "generators", "radio": "radio", "armory": "armory"}
+	"power": "generators", "radio": "radio", "armory": "armory",
+	"gunworks": "armory"}   # ИЗМЕНЕНО 27.12.2026: у Оружейного цеха пока модель казармы (если нет листа ChatGPT)
 # ИЗМЕНЕНО (23:58): насколько стены выгнуты наружу. Наклон у угла = 2·выгиб/полудлина:
 #   боковые 2.6 м на полудлину 20 м → 0.26 ≈ 15°; передняя/задняя 1.9 м на 14 м → 0.27 ≈ 15°.
 const FRONT_BULGE := 1.9
@@ -176,7 +208,7 @@ var _life: Node3D                # ИЗМЕНЕНО (22:26): дорожки, л�
 #   добавляется оранжевый (dusk — пик, когда солнце у горизонта).
 # Ночью фонари светят ярче (castle_era.gd читает castle.night) и включаются точечные огни.
 # ===============================================================
-const DAY_LENGTH := 360.0     # секунд на сутки (6 минут)
+const DAY_LENGTH := 360.0     # секунд на сутки (6 минут) — ИЗМЕНЕНО 29.12.2026: больше не используется, сутки — по часам телефона
 var night := 0.0              # 0 день … 1 ночь (читают фонари)
 var _env: Environment
 var _sky_mat: ProceduralSkyMaterial
@@ -185,7 +217,12 @@ var _sun: DirectionalLight3D
 func _update_day_night() -> void:
 	if _env == null:
 		return
-	var phase := fmod(Time.get_unix_time_from_system() / DAY_LENGTH, 1.0)
+	# ИЗМЕНЕНО 29.12.2026 (Никита: «время тянется очень быстро — бери реальное время: у тебя ночь — и в игре ночь»).
+	#   Было: сутки за 6 минут (DAY_LENGTH). Стало: МЕСТНОЕ время телефона. Фаза 0 — рассвет, поэтому сдвигаем на 6 часов:
+	#   6:00 → 0 (рассвет), 12:00 → 0.25 (полдень), 18:00 → 0.5 (закат), 0:00 → 0.75 (полночь).
+	var now := Time.get_time_dict_from_system()                 # местное время (не UTC)
+	var hours: float = now.hour + now.minute / 60.0 + now.second / 3600.0
+	var phase := fposmod((hours - 6.0) / 24.0, 1.0)
 	if OS.has_environment("CASTLE_PHASE"):                         # для проверки: задать время суток вручную
 		phase = float(OS.get_environment("CASTLE_PHASE"))
 	var sun_h := sin(TAU * phase)
@@ -196,6 +233,7 @@ func _update_day_night() -> void:
 	#   ночью — тёмно-серо-синий, но не «синька»: окружение менее насыщенное, чтобы жёлтые фонари
 	#   и лучи прожекторов были главным светом. Каждая строка — lerp(ДЕНЬ, НОЧЬ, night).
 	dark = night               # ИЗМЕНЕНО 24.12, 05:25: «настоящая» ночь 0…1 — по ней включаются фонари и прожекторы
+	_update_glow()             # ИЗМЕНЕНО 29.12.2026 23:30: окна зажигаются вместе с фонарями
 	night = maxf(night, 0.2)   # даже в полдень немного сумрачно
 	_sky_mat.sky_top_color = Color(0.36, 0.4, 0.46).lerp(Color(0.03, 0.04, 0.07), night)
 	var horizon := Color(0.58, 0.6, 0.62).lerp(Color(0.09, 0.1, 0.14), night)
@@ -229,19 +267,35 @@ func _update_day_night() -> void:
 	_sun.rotation_degrees.x = lerpf(-24.0, -44.0, clampf(absf(sun_h), 0.0, 1.0))   # ИЗМЕНЕНО 24.12, 00:30: солнце ниже (было до −58°) — тени длиннее и заметнее сверху
 
 
+# Один шаг постройки сделан. Во время загрузки — двигаем полоску и отдаём кадр экрану загрузки.
+func _step() -> void:
+	_steps_done += 1
+	if not async_build:
+		return
+	Curtain.build_part(float(_steps_done) / BUILD_STEPS)
+	await get_tree().process_frame
+
+
 func _ready() -> void:
 	_make_wall_shape(Profile.get_castle_seed())   # ИЗМЕНЕНО 07:20: форма стены — до всего остального
-	_build_environment()
+	_build_environment()                          # здесь же камера — hub.gd обращается к ней сразу после add_child
+	await _step()
 	_build_ground_and_walls()
+	await _step()
 	# ИЗМЕНЕНО (решение Никиты 21.12): труб на стенах больше нет — не сочетаются с замком
+	var n := 0
 	for id in PLOTS:
 		_build_plot(id)
 		refresh_building(id, false)
+		n += 1
+		if n % 4 == 0:                    # каждые 4 участка — шаг (зданий много)
+			await _step()
 	for id in RESERVED_PLOTS:           # ИЗМЕНЕНО (22:50): размеченные пустые участки
 		_build_reserved(RESERVED_PLOTS[id])
 	_build_keep_label()                 # ИЗМЕНЕНО (23:54): табличка над донжоном
 	_build_wall_details(Profile.get_castle_seed())   # ИЗМЕНЕНО 07:05: плющ, цветы, деревянные галереи
 	refresh_building(KEEP_ID, false)
+	await _step()
 	# ИЗМЕНЕНО (22:26): дорожки/ларьки/стража. Раскладка — по зерну игрока (своя у каждого, не меняется)
 	_life = CastleLifeScript.new()
 	_life.plots = PLOTS.merged(RESERVED_PLOTS)   # ИЗМЕНЕНО (22:50): запасные участки тоже «заняты»
@@ -256,6 +310,7 @@ func _ready() -> void:
 	_life.keep_rect = Rect2(KEEP_POS.x - 7.5, KEEP_POS.z - 4.0, 15.0, 8.5)
 	add_child(_life)
 	_life.build(Profile.get_castle_seed())
+	await _step()
 	# ИЗМЕНЕНО (решение Никиты 21.12, 23:25): ПАРОВАЯ СЕТЬ — трубы от котлов замка к башням и зданиям
 	# ИЗМЕНЕНО 22.12, 08:20 (решение Никиты): ПАРА и ТРУБ больше нет — паровая сеть не строится.
 	# _steam = SteamScript.new()
@@ -274,17 +329,20 @@ func _ready() -> void:
 	# _spawn_workers(12)   # ИЗМЕНЕНО 22.12, 06:30 (решение Никиты): ЛЮДЕЙ В ЗАМКЕ НЕТ — сильно грузили телефон
 	_build_banners_and_flags()   # ИЗМЕНЕНО (23:53)
 	_build_plaza()               # ИЗМЕНЕНО (00:43): площадь-ярмарка
+	await _step()
 	# ИЗМЕНЕНО (20:51): ПРИМЕТЫ ЭПОХИ — рельсы и паровая вагонетка на стене, дирижабль над донжоном,
 	# механические стражи у ворот, фонари, расчёты у турелей (castle_era.gd)
 	var era = EraScript.new()
 	era.castle = self
 	add_child(era)
+	await _step()
 	# ИЗМЕНЕНО 23.12, 23:00: ВОЕННЫЙ АВАНПОСТ — вышки с прожекторами, фонари, танк, грузовик (castle_outpost.gd)
 	_outpost = preload("res://scripts/castle/castle_outpost.gd").new()
 	_outpost.castle = self
 	_outpost.watch_spots = _watch_spots
 	add_child(_outpost)
 	_outpost.build()
+	await _step()
 	var outside = OutsideScript.new()   # ИЗМЕНЕНО (00:43): поля, лес, дороги, повозки вокруг замка
 	outside.gate_z = _front_z(0.0)
 	outside.castle_center = CENTER
@@ -292,6 +350,7 @@ func _ready() -> void:
 	outside.gate_z = _front_z(0.0) + SLOPE   # дорога начинается у подножия холма
 	outside.position.y = -HILL            # всё вокруг замка — ниже, замок на холме
 	add_child(outside)
+	await _step()
 	# ИЗМЕНЕНО (решение Никиты 22.12, 01:16): гул толпы в замке УБРАН — звучал как неприятный шум.
 	# Функция _start_crowd_sound() оставлена: если найдём красивый звук города — включим обратно.
 	#_start_crowd_sound()
@@ -302,6 +361,8 @@ func _ready() -> void:
 	snd.castle = self
 	add_child(snd)
 	call_deferred("_merge_static")              # ИЗМЕНЕНО (02:40): когда всё построено — склеить неподвижное
+	is_built = true
+	built.emit()
 
 
 # ИЗМЕНЕНО (отзыв Никиты 22.12, 02:32 — «FPS просаживается на телефоне»): склеиваем неподвижные
@@ -315,8 +376,22 @@ func _merge_static() -> void:
 	# и удваивают работу видеокарты.
 	if Settings.graphics != "high":
 		for mi in find_children("*", "MeshInstance3D", true, false):
-			if mi.name != "Merged":
+			# ИЗМЕНЕНО 29.12.2026, 19:20 (Никита: «тени от зданий не отбрасываются»): склеенных кусков много, и Godot
+			#   переименовывает одноимённых соседей ("Merged2", "@MeshInstance3D@…"), поэтому проверка name != "Merged"
+			#   выключала тень почти у всех зданий. Теперь узнаём склейку по метке merged_big (ставит mesh_merge.gd).
+			if not mi.has_meta("merged_big"):
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# ИЗМЕНЕНО 29.12.2026 23:50: деревья и кусты ЗА СТЕНОЙ — без настоящей тени (на «Высокой» остаётся). Их ~150 штук,
+		#   285 тыс. треугольников, и ради теней телефон рисовал их второй раз — почти половина всей работы на базе.
+		for mm in find_children("*", "MultiMeshInstance3D", true, false):
+			(mm as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			(mm as MultiMeshInstance3D).lod_bias = 0.12
+	# ИЗМЕНЕНО 30.12.2026 00:20: при импорте Godot готовит у каждой модели 3–4 упрощённых варианта (LOD) и сам выбирает
+	#   по размеру на экране. lod_bias < 1 — переходить на простой вариант раньше. Деревья за стеной и бродячие зомби
+	#   (по 4000 треугольников, на экране с палец) — первыми.
+	for sk in find_children("*", "Skeleton3D", true, false):
+		for body in sk.find_children("*", "MeshInstance3D", true, false):
+			(body as MeshInstance3D).lod_bias = 0.2
 
 
 # ===============================================================
@@ -380,6 +455,10 @@ func _build_environment() -> void:
 	sun.light_color = Color(1.0, 0.76, 0.56)          # закатное солнце (не слишком оранжевое — трава остаётся зелёной)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
+	# ИЗМЕНЕНО 29.12.2026 23:30: косые полосы на крышах — «тень от самой себя»: солнце низкое, точка карты теней ~4 см.
+	#   Сдвигаем сравнение вдоль нормали: поверхность перестаёт затенять сама себя.
+	sun.shadow_normal_bias = 2.5
+	sun.shadow_bias = 0.1
 	add_child(sun)
 	_sun = sun
 	camera = Camera3D.new()
@@ -482,9 +561,365 @@ func _build_ground_and_walls() -> void:
 # РАЗМЕРЫ ЗДАНИЙ (ИЗМЕНЕНО 26.12.2026, 13:20; Никита: «здания разного размера»): [ширина, высота]. Раньше все были 1.15 × 1.25 — ряд
 #   выглядел как набор одинаковых кубиков. Казарма и склад — длинные и низкие, лаборатория выше, лавка торговца маленькая.
 const SIZES := {"armory": [1.4, 1.15], "sawmill": [1.35, 1.3], "workshop": [1.25, 1.4], "lab": [1.1, 1.55],
-	"power": [1.05, 1.1], "radio": [1.15, 1.45], "market": [0.92, 1.0]}
+	"power": [1.05, 1.1], "radio": [1.15, 1.45], "market": [0.92, 1.0], "gunworks": [1.1, 1.0]}
+
+# ═══ ЗДАНИЯ ЗАДАНИЯ 26 (ИЗМЕНЕНО 29.12.2026, 17:30) ═══
+# Никита: «здания как коробки; у каждого что-то должно двигаться, электричество прыгать, дым идти».
+# Модель bld3_<имя>.glb (tools/build_models.py) — два узла: "base" (здание) и "head" (движущаяся часть).
+# BLD3: id здания → имя модели. Ферма остаётся своей (поле + сарай).
+const BLD3 := {"boiler": "hq", "power": "fuel",   # ИЗМЕНЕНО 20:00: электростанция → топливная станция (нефтекачка)
+	 "lab": "lab", "workshop": "workshop", "armory": "barracks",
+	"sawmill": "storage", "radio": "radio", "market": "market", "gunworks": "ammo",
+	"farm": "farm"}   # ИЗМЕНЕНО 17:40: ферма — компактная, с теплицами (задание 28); пока листа нет — старая ферма
+# Для каждой модели: где стоит движущаяся часть и как двигается.
+#   u, v — место на плане здания в долях: u от −0.5 (левый край, если смотреть спереди) до 0.5; v от −0.5 (перед) до 0.5 (зад).
+#   Высоту часть находит сама — «опускается» на крышу/землю в этой точке (см. _surface_y).
+const BLD3_PART := {
+	"hq":       {"u": 0.05,  "v": 0.0,   "mode": "vent"},   # ИЗМЕНЕНО 20:15 (Никита): на месте круга — небольшая медленная вентиляция
+	"power":    {"u": 0.0,   "v": 0.05,  "mode": "spin", "speed": 1.5, "scale": 1.3},   # большой вентилятор охлаждения (Никита: «нужен вентилятор сверху, большой»)
+	"lab":      {"u": 0.0,   "v": 0.0,   "mode": "spin", "speed": 1.0},                 # центрифуга на крыше
+	"workshop": {"u": 0.0,   "v": -0.42, "mode": "slide", "amp": 0.25, "period": 7.0},  # тележка кран-балки (amp — доля ширины)
+	"barracks": {"u": 0.0,   "v": 0.0,   "mode": "vent"},   # ИЗМЕНЕНО 20:15: колпак вентиляции — небольшой и медленный
+	"storage":  {"u": 0.0,   "v": 0.0,   "mode": "vent"},   # ИЗМЕНЕНО 20:15: вентиляция вместо крана
+	"radio":    {"u": 0.0,   "v": 0.0,   "mode": "spin", "speed": 0.8},                 # антенна радара
+	"market":   {"u": 0.4,   "v": 0.3,   "mode": "sway", "amp": 25.0, "period": 5.0},   # флюгер ловит ветер
+	"ammo":     {"u": -0.38, "v": -0.42, "mode": "sway", "amp": 80.0, "period": 4.0},   # рука-робот перекладывает ящики
+	"farm":     {"u": 0.0,   "v": 0.0,   "mode": "slide", "amp": 0.3, "period": 9.0, "axis": "z"},   # поливочная балка ездит вдоль средней грядки
+	"fuel":     {"u": -0.283, "v": -0.267, "mode": "pumpjack", "house_z": 2.0},       # качалка — своя полоса справа спереди
+	"helipad":  {"u": 0.42,  "v": -0.42, "mode": "sway", "amp": 15.0, "period": 3.0},   # ветроуказатель
+}
+const BldPart = preload("res://scripts/castle/bld_part.gd")
+const BldFx = preload("res://scripts/castle/bld_fx.gd")
+const ROOF_VENT = preload("res://scripts/castle/roof_vent.gd")
+const PUMPJACK = preload("res://scripts/castle/pumpjack.gd")
+
+
+func _bld3_name(id: String) -> String:
+	if Style.TOY or not BLD3.has(id):
+		return ""
+	var n: String = BLD3[id]
+	if SheetB.has_real("gpt_" + GPT_OF.get(n, n)):    # ИЗМЕНЕНО 21:25: есть готовая модель ChatGPT — годится
+		return n
+	return n if SheetB.has_real("bld3_" + n) else ""
+
+
+# во сколько раз здание крупнее обычного участка (Казарма длинная, Лаборатория высокая — см. SIZES)
+func _bld3_k(id: String) -> float:
+	return minf(maxf(SIZES[id][0], SIZES[id][1]), 1.15) if SIZES.has(id) else 1.0   # не больше ×1.15 — иначе налезает на стену и соседей
+
+
+# СОБРАТЬ ЗДАНИЕ: модель нужной ширины + движущаяся часть на своём месте + эффекты.
+# ИЗМЕНЕНО 29.12.2026 21:25 (Никита: «в LastWall_Base все модели — вставляй в игру»): ГОТОВЫЕ 3D-МОДЕЛИ ОТ CHATGPT.
+#   Файлы assets/models/real/gpt_<имя>.glb. В каждом два узла: само здание и движущаяся часть (у неё своя точка
+#   вращения, ChatGPT её уже поставил правильно). Если файл есть — берём его, иначе старую модель bld3_*.
+# Какой файл ChatGPT у нашего имени модели (у нас топливная станция зовётся fuel — пока ставим его электростанцию).
+const GPT_OF := {"fuel": "power", "power": "power"}
+# Как двигается часть: имя узла в файле → режим bld_part.gd.
+const GPT_PART := {
+	"hq":       {"node": "Searchlight", "mode": "sway", "amp": 40.0, "period": 7.0},   # прожектор водит лучом
+	"power":    {"node": "Fan", "mode": "spin", "speed": 1.5},
+	"lab":      {"node": "Rotor", "mode": "spin", "speed": 1.0},
+	"workshop": {"node": "Hoist", "mode": "slide", "axis": "x", "amp": 0.35, "period": 6.0},  # таль ездит по балке
+	"barracks": {"node": "Vent", "mode": "spin", "speed": 0.8},     # медленно, как просил Никита
+	"storage":  {"node": "Crane", "mode": "sway", "amp": 35.0, "period": 9.0},
+	"radio":    {"node": "Radar", "mode": "spin", "speed": 0.6},
+	"market":   {"node": "Windmill", "mode": "spin", "axis": "z", "speed": 1.2},  # лопасти крутятся вокруг оси вперёд
+	"ammo":     {"node": "Manipulator", "mode": "sway", "amp": 50.0, "period": 4.0},
+	"helipad":  {"node": "Windsock", "mode": "sway", "amp": 20.0, "period": 5.0},
+	"farm":     {"node": "Irrigation", "mode": "slide", "axis": "z", "amp": 1.5, "period": 10.0},
+}
+
+
+# Модель ChatGPT: вход у неё смотрит в +Z, а все места, где ставят здание, ждут вход в −Z (как у наших bld3).
+#   Поэтому кладём модель в «держатель», повёрнутый на PI: снаружи она выглядит как наша, повороты не меняются.
+const GPT_GLOW := {"lab": Color(0.45, 1.0, 0.6), "farm": Color(1.0, 0.62, 0.8), "power": Color(1.0, 0.55, 0.22)}   # цвет света: лаборатория зеленоватая, теплицы розовые (лампы для растений), котлы оранжевые
+const GPT_GLOW_K := {"lab": 0.22, "farm": 0.13, "power": 0.8}   # большие стёкла (купол, теплицы) светят слабее маленьких окон
+var _win_mats: Array = []     # материалы со светящимися окнами — им меняем яркость по времени суток
+
+
+# ИЗМЕНЕНО 29.12.2026 23:30: ВИД МОДЕЛЕЙ CHATGPT. Они выходили белёсыми: их материал рассчитан на обычный свет, а солнце
+#   базы очень яркое (2.6). Ставим шейдер зданий: темнее (tint), сочнее (saturation), грязь у земли, без блеска.
+#   gpt_<имя>_glow.png — маска окон: первая текстура модели — тот же лист, что рисовал ChatGPT, места окон на нём известны.
+func _gpt_look(m: Node3D, file: String) -> void:
+	_bld3_matte(m, "gpt_" + file)
+	var glow_path := "res://assets/models/real/gpt_%s_glow.png" % file
+	var glow: Texture2D = load(glow_path) if ResourceLoader.exists(glow_path) else null
+	var part: String = GPT_PART[file].node if GPT_PART.has(file) else ""
+	for node in m.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var moving := String(mi.name).begins_with(part) or String(mi.get_parent().name) == part
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.get_surface_override_material(i) as ShaderMaterial
+			if mat == null:
+				continue
+			if not moving:
+				mi.set_meta("merged_big", true)       # крупная часть здания: «диета теней» ниже её не трогает (у штаба пропадала тень корпуса)
+			if moving:                                # вентилятор и кран делят картинку со зданием — им свой материал, без света
+				mat = mat.duplicate()
+				mi.set_surface_override_material(i, mat)
+			mat.set_shader_parameter("tint", Vector3.ONE * GPT_TINT)
+			mat.set_shader_parameter("saturation", 1.3)
+			var tex := mat.get_shader_parameter("albedo_tex") as Texture2D
+			if glow and not moving and tex and tex.get_width() == 2048:   # лист здания (палитра мелких деталей — 512, там окон нет)
+				mat.set_shader_parameter("glow_tex", glow)
+				mat.set_shader_parameter("glow_color", GPT_GLOW.get(file, Color(1.0, 0.72, 0.36)))
+				mat.set_shader_parameter("glow_k", GPT_GLOW_K.get(file, 1.0))
+				if not _win_mats.has(mat):
+					_win_mats.append(mat)
+	_glow_now = -1.0                                  # новый материал — выставить яркость заново
+
+const GPT_TINT := 0.6
+var _glow_now := -1.0
+
+
+# Яркость окон по темноте: днём 0, в сумерках плавно зажигаются. Меняем только при заметном сдвиге — это бесплатно.
+func _update_glow() -> void:
+	var g := smoothstep(0.15, 0.7, dark) * 1.6
+	if absf(g - _glow_now) < 0.02:
+		return
+	_glow_now = g
+	for mat in _win_mats:
+		mat.set_shader_parameter("glow_power", g)
+
+
+# ИЗМЕНЕНО 23:30: эффекты на моделях ChatGPT. Точки — в координатах самой модели (м, перед = +Z), взяты из её вершин.
+func _gpt_fx(m: Node3D, file: String) -> void:
+	match file:
+		"power":
+			var arc := _fx(m, "arc", Color(0.65, 0.85, 1.0), 0.07)
+			arc.a = Vector3(-1.0, 3.95, -1.4)          # шар левой катушки
+			arc.b = Vector3(1.0, 3.95, -1.4)           # шар правой
+			_smoke_at(m, Vector3(-1.8, 4.65, -1.8), Color(0.3, 0.3, 0.32), 0.45)
+		"barracks":
+			_smoke_at(m, Vector3(1.7, 3.7, 1.45), Color(0.55, 0.55, 0.57), 0.8)
+		"ammo":
+			_smoke_at(m, Vector3(0.0, 3.35, -0.6), Color(0.9, 0.9, 0.92), 0.6)
+		"workshop":
+			_smoke_at(m, Vector3(1.4, 3.85, 1.0), Color(0.5, 0.5, 0.52), 1.1)
+			var sp := _fx(m, "sparks", Color(1.0, 0.8, 0.35), 0.06)
+			sp.position = Vector3(0.6, 0.6, 2.3)       # сварка в воротах
+		"radio":
+			var red := _fx(m, "blink", Color(1.0, 0.15, 0.1), 0.2)
+			red.points = [Vector3(0, 7.2, 0.45)]
+		"hq":
+			var red2 := _fx(m, "blink", Color(1.0, 0.15, 0.1), 0.1)
+			red2.points = [_mast_top(m)]
+		"helipad":
+			var ring := _fx(m, "blink", Color(1.0, 0.85, 0.3), 0.1)
+			ring.chase = true
+			var pts: Array = []
+			for i in 12:
+				var ang := TAU * i / 12.0
+				pts.append(Vector3(cos(ang) * 1.55, 0.72, 0.53 + sin(ang) * 1.55))
+			ring.points = pts
+
+
+# Самая высокая точка модели — кончик мачты
+func _mast_top(m: Node3D) -> Vector3:
+	var best := Vector3(0, -INF, 0)
+	for node in m.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		for v in mi.mesh.get_faces():
+			var p := mi.position + v
+			if p.y > best.y:
+				best = p
+	return best
+
+
+func _make_gpt(file: String, part_key: String, size: float) -> Node3D:
+	var holder := Node3D.new()
+	var m: Node3D = SheetB.real("gpt_" + file, size)    # ширина по большей стороне = size метров
+	m.rotation.y = PI
+	holder.add_child(m)
+	_gpt_look(m, file)                                # ИЗМЕНЕНО 23:30: наш шейдер зданий + свет в окнах
+	_gpt_fx(m, file)                                  #   + дым, искры, огоньки
+	if GPT_PART.has(part_key):
+		var cfg: Dictionary = GPT_PART[part_key]
+		var node := m.find_child(cfg.node, true, false) as Node3D
+		if node:
+			node.set_script(BldPart)                  # set_script сбрасывает свойства — задаём их ПОСЛЕ
+			node.mode = cfg.mode
+			node.speed = cfg.get("speed", 2.0)
+			node.axis = cfg.get("axis", "y" if cfg.mode == "spin" else "x")
+			node.amp = cfg.get("amp", 45.0)
+			node.period = cfg.get("period", 6.0)
+	return holder
+
+
+func _make_bld3(name: String, size: float) -> Node3D:
+	if SheetB.has_real("gpt_" + GPT_OF.get(name, name)):   # ИЗМЕНЕНО 21:25: готовая модель ChatGPT важнее
+		return _make_gpt(GPT_OF.get(name, name), GPT_OF.get(name, name), size)
+	var m: Node3D = SheetB.real("bld3_" + name, size)
+	var base := m.find_child("base", true, false) as MeshInstance3D
+	var head := m.find_child("head", true, false) as MeshInstance3D
+	if base == null:
+		return m
+	_bld3_matte(m, "bld3_" + name)
+	var faces := base.mesh.get_faces()               # все треугольники здания (тройки точек) — по ним ищем крышу
+	var box := base.get_aabb()
+	# точка плана (u, v) → координаты модели. Перед модели смотрит в −Z, поэтому v = −0.5 — это перед.
+	var at := func(u: float, v: float) -> Vector3:
+		return Vector3(box.position.x + (u + 0.5) * box.size.x, 0.0, box.position.z + (v + 0.5) * box.size.z)
+	if head == null and BLD3_PART.has(name) and BLD3_PART[name].mode == "pumpjack":
+		# ИЗМЕНЕНО 20:00: у нефтекачки движущаяся часть не нарисована, а построена кодом (качалка)
+		var cfgp: Dictionary = BLD3_PART[name]
+		var pp: Vector3 = at.call(cfgp.u, cfgp.v)
+		var jack := Node3D.new()
+		jack.set_script(PUMPJACK)
+		jack.house_z = cfgp.get("house_z", 1.55)          # до стены насосной — туда уходит красная труба
+		jack.position = base.position + Vector3(pp.x, _surface_y(faces, pp.x, pp.z, box), pp.z)
+		m.add_child(jack)
+	if BLD3_PART.has(name) and BLD3_PART[name].mode == "vent":
+		# ИЗМЕНЕНО 20:15: на круге крыши — небольшой турбо-дефлектор (roof_vent.gd); нарисованную большую часть не ставим
+		if head:
+			head.visible = false
+		var cv: Dictionary = BLD3_PART[name]
+		var pv: Vector3 = at.call(cv.u, cv.v)
+		var vent := Node3D.new()
+		vent.set_script(ROOF_VENT)
+		vent.position = base.position + Vector3(pv.x, _surface_y(faces, pv.x, pv.z, box), pv.z)
+		m.add_child(vent)
+	elif head and BLD3_PART.has(name):
+		var cfg: Dictionary = BLD3_PART[name]
+		var p: Vector3 = at.call(cfg.u, cfg.v)
+		p.y = _surface_y(faces, p.x, p.z, box)
+		head.position = base.position + p
+		head.set_script(BldPart)                     # set_script сбрасывает свойства — задаём их ПОСЛЕ
+		head.mode = cfg.mode
+		head.speed = cfg.get("speed", 2.0)
+		head.axis = cfg.get("axis", "x")
+		var along: float = box.size.z if head.axis == "z" else box.size.x
+		head.amp = cfg.get("amp", 45.0) * (along if cfg.mode == "slide" else 1.0)
+		head.period = cfg.get("period", 6.0)
+		head.scale = Vector3.ONE * cfg.get("scale", 1.0)   # ИЗМЕНЕНО 19:40: часть можно сделать крупнее нарисованного
+	_bld3_fx(m, name, faces, box, at)
+	return m
+
+
+# МАТЕРИАЛ ЗДАНИЯ (ИЗМЕНЕНО 29.12.2026, 19:10; Никита: «должны быть шейдеры и материалы зданий»).
+#   Раньше — матовая копия простого материала. Теперь свой шейдер building.gdshader: карта нормалей (рельеф досок и швов),
+#   затенение щелей, грязь у земли, выгоревшие крыши. Карты _n и _ao делает tools/make_normals.py из текстуры модели.
+#   Материал один на модель (static-кэш): десять казарм — один материал, видеокарте легче.
+const BUILDING_SHADER = preload("res://scripts/castle/building.gdshader")
+static var _matte_cache := {}
+
+static func _bld3_matte(m: Node3D, model: String) -> void:
+	var dir := "res://assets/models/real/%s_%s.png"
+	for node in m.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if src == null:
+				continue
+			if not _matte_cache.has(src):
+				var mat := ShaderMaterial.new()
+				mat.shader = BUILDING_SHADER
+				mat.set_shader_parameter("albedo_tex", src.albedo_texture)
+				if ResourceLoader.exists(dir % [model, "n"]):
+					mat.set_shader_parameter("normal_tex", load(dir % [model, "n"]))
+				if ResourceLoader.exists(dir % [model, "ao"]):
+					mat.set_shader_parameter("ao_tex", load(dir % [model, "ao"]))
+				_matte_cache[src] = mat
+			mi.set_surface_override_material(i, _matte_cache[src])
+
+
+# ВЫСОТА КРЫШИ в точке (x, z): самый высокий треугольник, который накрывает эту точку сверху.
+#   Проверка «точка внутри треугольника» — по знакам трёх векторных произведений на плане (x, z).
+static func _surface_y(faces: PackedVector3Array, x: float, z: float, box: AABB) -> float:
+	var best := -INF
+	var p := Vector2(x, z)
+	for i in range(0, faces.size(), 3):
+		var a := Vector2(faces[i].x, faces[i].z)
+		var b := Vector2(faces[i + 1].x, faces[i + 1].z)
+		var c := Vector2(faces[i + 2].x, faces[i + 2].z)
+		if absf((b - a).cross(c - a)) < 1e-6:
+			continue                                   # ИЗМЕНЕНО 20:50: стенка (сверху — линия) «накрывала» любую точку
+		var d1 := (b - a).cross(p - a)
+		var d2 := (c - b).cross(p - b)
+		var d3 := (a - c).cross(p - c)
+		if (d1 >= 0 and d2 >= 0 and d3 >= 0) or (d1 <= 0 and d2 <= 0 and d3 <= 0):
+			best = maxf(best, maxf(faces[i].y, maxf(faces[i + 1].y, faces[i + 2].y)))
+	return best if best > -INF else box.end.y
+
+
+# САМАЯ ВЫСОКАЯ ТОЧКА в полосе плана u0..u1 (верх трубы, шар катушки, вершина мачты).
+static func _top_in(faces: PackedVector3Array, box: AABB, u0: float, u1: float) -> Vector3:
+	var best := Vector3(0, -INF, 0)
+	for q in faces:
+		var u := (q.x - box.position.x) / box.size.x - 0.5
+		if u >= u0 and u <= u1 and q.y > best.y:
+			best = q
+	return best if best.y > -INF else box.get_center()
+
+
+# ЭФФЕКТЫ ЗДАНИЙ: молнии, дым, пар, огоньки, искры (на листах их нет — их делает игра).
+func _bld3_fx(m: Node3D, name: String, faces: PackedVector3Array, box: AABB, at: Callable) -> void:
+	var w := box.size.x
+	match name:
+		"power":
+			var fx := _fx(m, "arc", Color(0.65, 0.85, 1.0), w * 0.02)
+			fx.a = _top_in(faces, box, -0.3, -0.06)  # шар левой катушки
+			fx.b = _top_in(faces, box, 0.06, 0.3)    # шар правой катушки
+			_smoke_at(m, _top_in(faces, box, -0.5, -0.3), Color(0.3, 0.3, 0.32), 0.45)   # выхлопная труба
+		"barracks":
+			_smoke_at(m, _top_in(faces, box, 0.15, 0.5), Color(0.55, 0.55, 0.57), 0.8)   # печная труба
+		"fuel":
+			# ИЗМЕНЕНО 20:00: огонь на факельной трубе (сгорает лишний газ) и тёмный дым над ним
+			var flare := _top_in(faces, box, -0.5, -0.4)
+			var fire := _fx(m, "flame", Color(1.0, 0.55, 0.15), w * 0.04)
+			fire.position = flare
+			_smoke_at(m, flare + Vector3(0, w * 0.08, 0), Color(0.2, 0.2, 0.22), 0.35)
+		"ammo":
+			_smoke_at(m, _top_in(faces, box, -0.2, 0.2), Color(0.9, 0.9, 0.92), 0.6)     # пар из вытяжки
+		"radio":
+			var red := _fx(m, "blink", Color(1.0, 0.15, 0.1), w * 0.05)
+			var top := _top_in(faces, box, -0.2, 0.2)
+			red.points = [top - Vector3(0, w * 0.06, 0)]
+		"workshop":
+			var sp := _fx(m, "sparks", Color(1.0, 0.8, 0.35), w * 0.015)
+			sp.position = at.call(0.1, -0.3) + Vector3(0, box.size.y * 0.12, 0)
+		"helipad":
+			var ring := _fx(m, "blink", Color(1.0, 0.85, 0.3), w * 0.025)
+			ring.chase = true
+			var c: Vector3 = at.call(0.0, 0.05)
+			var y := _surface_y(faces, c.x, c.z, box) + w * 0.01
+			var pts: Array = []
+			for i in 12:
+				var ang := TAU * i / 12.0
+				pts.append(Vector3(c.x + cos(ang) * w * 0.27, y, c.z + sin(ang) * w * 0.27))
+			ring.points = pts
+
+
+func _fx(m: Node3D, kind: String, color: Color, size: float) -> Node3D:
+	var fx := Node3D.new()
+	fx.set_script(BldFx)
+	fx.kind = kind
+	fx.color = color
+	fx.size = size
+	m.add_child(fx)
+	return fx
+
+
+func _smoke_at(m: Node3D, p: Vector3, color: Color, every: float) -> void:
+	var point := Marker3D.new()
+	point.position = p
+	m.add_child(point)
+	_smokers.append([point, color, every, randf()])
+
+
+# Имя листа для здания этого уровня ("bld_farm_2") или "" — если ChatGPT его не рисовал (ИЗМЕНЕНО 27.12.2026)
+func _sheet_for(id: String, level: int) -> String:
+	if not SHEETS.has(id):
+		return ""
+	var s := "bld_%s_%d" % [SHEETS[id], clampi(level, 1, 3)]
+	return s if SheetB.has_sheet(s) else ""
+
 
 func _size_of(id: String) -> Vector3:
+	if _bld3_name(id) != "":
+		return Vector3.ONE                   # ИЗМЕНЕНО 29.12.2026, 18:40: модель задания 26/28 уже нужного размера — не растягиваем второй раз
+	if _sheet_for(id, maxi(Profile.view_level(id), 1)) != "":
+		return Vector3.ONE                   # ИЗМЕНЕНО 27.12.2026: здание из картинок уже в настоящих метрах — не растягиваем
 	var k: Array = SIZES.get(id, [1.15, 1.25])
 	return Vector3(k[0], k[1], k[0])
 
@@ -496,7 +931,7 @@ func _build_hq() -> void:
 	#   Штаб «не построен» (уровень 0) — всё равно стоит маленький контейнер 1-го уровня.
 	if _hq_node:
 		_hq_node.queue_free()
-	var level := Profile.building_level(KEEP_ID)
+	var level := Profile.view_level(KEEP_ID)
 	var root := Node3D.new()
 	_hq_node = root
 	root.position = KEEP_POS
@@ -505,9 +940,25 @@ func _build_hq() -> void:
 		root.scale = Vector3(1.7, 1.0, 1.7)
 		_make_wild_plot(root, KEEP_ID.hash(), KEEP_ID)
 		return
+	if _bld3_name(KEEP_ID) != "":                    # ИЗМЕНЕНО 29.12.2026, 17:30 (задание 26): штаб-бункер с прожектором
+		root.add_child(BlobShadow.make(Vector2(11.0, 11.0), 0.55))
+		var hq3 := _make_bld3("hq", 7.5 + 0.5 * mini(level, 3))   # главное здание — крупнее остальных, растёт с уровнем
+		hq3.rotation.y = PI                           # перед модели (−Z) — к воротам (+Z)
+		root.add_child(hq3)
+		return
+	var hq_sheet := _sheet_for(KEEP_ID, level)
+	if hq_sheet != "":                                # ИЗМЕНЕНО 27.12.2026: штаб из картинок ChatGPT (12.6 × 5.4 м)
+		var sz := SheetB.size_of(hq_sheet)
+		root.add_child(BlobShadow.make(Vector2(sz.x + 2.5, sz.z + 2.5), 0.55))
+		var pic := SheetB.make(hq_sheet)
+		pic.rotation.y = PI                           # перед листа (−Z) — к воротам (+Z)
+		root.add_child(pic)
+		root.scale = Vector3.ONE * 1.25               # штаб — главное здание: чуть крупнее нарисованного
+		return
 	root.add_child(BlobShadow.make(Vector2(15.0, 13.0), 0.55))
 	var hq: Node3D = load("res://assets/models/buildings/bld2_hq_%d.glb" % clampi(level, 1, 3)).instantiate()
 	hq.scale = Vector3.ONE * (1.75 + 0.12 * mini(level, 5))    # с уровнем штаб растёт
+	hq.scale.x *= 1.6          # ИЗМЕНЕНО 27.12.2026: Штаб ДЛИННЫЙ (14 × 6 м по плану) — вытягиваем, если нет листа ChatGPT
 	hq.rotation.y = PI          # перед модели (Blender +Y = Godot −Z) поворачиваем к воротам (+Z)
 	root.add_child(hq)
 	ModelTex.apply(hq)
@@ -550,7 +1001,7 @@ func _build_gate() -> void:
 		_gate_node.queue_free()
 	_gate_doors.clear()
 	_gate_door_home.clear()
-	var gate_level := clampi(Profile.building_level("workshop"), 1, 3)
+	var gate_level := clampi(Profile.view_level("workshop"), 1, 3)
 	var gate: Node3D = load("res://assets/models/outpost/op_gate_%d.glb" % gate_level).instantiate()
 	_gate_node = gate
 	gate.position = Vector3(0, 0, _front_z(0.0))
@@ -754,7 +1205,7 @@ func refresh_building(id: String, animate: bool = true) -> void:
 		_update_label(id)
 		if animate:
 			_build_hq()   # ИЗМЕНЕНО 24.12, 01:25: улучшили штаб — новая модель уровня
-		var built := Profile.building_level(id) > 0
+		var built := Profile.view_level(id) > 0
 		_smokers = _smokers.filter(func(s): return not _keep_smokers.has(s[0]))
 		if built:
 			for chimney in _keep_smokers:
@@ -773,8 +1224,10 @@ func refresh_building(id: String, animate: bool = true) -> void:
 	if id == "radio":
 		_refresh_pad()                     # ИЗМЕНЕНО 25.12, 23:30: площадка вертолёта растёт вместе с вышкой
 	if animate:
-		_merge_buildings.call_deferred()   # ИЗМЕНЕНО 24.12, 06:10: после стройки — пересклеить здания
-	var level := Profile.building_level(id)
+
+
+		get_tree().create_timer(1.35).timeout.connect(_merge_buildings)   # ИЗМЕНЕНО 27.12.2026, 01:40 (План 4, п.6): склеиваем ПОСЛЕ того, как здание «вырастет»
+	var level := Profile.view_level(id)
 	if level == 0:
 		# ИЗМЕНЕНО (решение Никиты 22.12, 01:46): пустой участок — нарисованная рамка «место для стройки»
 		# (build_plot_marker от ChatGPT: латунные столбики, верёвка, табличка) — видно, куда строить
@@ -807,7 +1260,37 @@ func refresh_building(id: String, animate: bool = true) -> void:
 	drop.position = flat * PLOT_SIZE * 0.55 + Vector3(0, 0.035, 0)
 	drop.rotation.y = atan2(flat.x, flat.z)
 	root.add_child(drop)
-	if BUILDING_MODELS.has(id):
+	var sheet := _sheet_for(id, level)
+	if _bld3_name(id) != "":
+		# ИЗМЕНЕНО 29.12.2026, 17:30 (задание 26): проработанное здание с движущейся частью и эффектами
+		var b3 := _make_bld3(_bld3_name(id), [3.6, 4.3, 5.0][clampi(level, 1, 3) - 1] * _bld3_k(id) * (1.3 if id == "power" and not SheetB.has_real("gpt_power") else 1.0))   # ИЗМЕНЕНО 20:25: нефтекачка крупнее (Никита: «пусть весь объект будет больше»)
+		var bface := plot_facing(id)
+		b3.rotation.y = atan2(-bface.x, -bface.z)
+		root.add_child(b3)
+	elif sheet != "":
+		# ИЗМЕНЕНО 27.12.2026, 17:40: ЗДАНИЕ ИЗ КАРТИНОК. holder — поворот лицом во двор (как у моделей .glb).
+		#   У фермы на тот же поворот вешаем работников, а потоптанное поле красим в бурый.
+		var holder := Node3D.new()
+		var face := plot_facing(id)
+		holder.rotation.y = atan2(-face.x, -face.z)
+		root.add_child(holder)
+		var trampled := id == "farm" and Profile.farm_trampled_left() > 0
+		holder.add_child(SheetB.make(sheet, Color(0.78, 0.6, 0.42) if trampled else Color.WHITE))
+		if id == "farm":
+			var crew := Node3D.new()
+			crew.set_script(FarmCrew)
+			crew.name = "FarmCrew"
+			var sz := SheetB.size_of(sheet)
+			crew.set("half", Vector2(sz.x, sz.z) * 0.5)
+			holder.add_child(crew)
+	elif id == "gunworks" and not Style.TOY and SheetB.has_real("real_gunworks"):
+		# ИЗМЕНЕНО 28.12.2026 (задание 15): у Оружейного цеха своя реалистичная модель (раньше стояла казарма).
+		#   Уровень — размер: 3.6 / 4.3 / 5.0 м, как плиты у остальных зданий.
+		var gw := SheetB.real("real_gunworks", [3.6, 4.3, 5.0][clampi(level, 1, 3) - 1])
+		var gface := plot_facing(id)
+		gw.rotation.y = atan2(-gface.x, -gface.z)
+		root.add_child(gw)
+	elif BUILDING_MODELS.has(id):
 		var model: Node3D = load("res://assets/models/buildings/bld2_%s_%d.glb" % [BUILDING_MODELS[id], clampi(level, 1, 3)]).instantiate()
 		# ИЗМЕНЕНО 24.12, 01:25: размер уже заложен в модель каждого уровня (плита 3.4 / 4.2 / 4.8 м) — не масштабируем
 		var face := plot_facing(id)
@@ -829,6 +1312,23 @@ func refresh_building(id: String, animate: bool = true) -> void:
 			"lab": _make_lab(root, grow)
 			"quarry": _make_quarry(root, grow)   # ИЗМЕНЕНО 08:25
 			"power": _make_power(root, grow)     # ИЗМЕНЕНО 08:40
+			"farm":
+				# ИЗМЕНЕНО 28.12.2026, 19:25 (задание 16): у каждого уровня фермы своя модель поля (грядки, забор, полив).
+				#   Нет модели — запасная ферма из кода, как раньше.
+				var field_name := "real_farm_field_%d" % clampi(level, 1, 3)
+				if not Style.TOY and SheetB.has_real(field_name):
+					_make_farm_field(root, field_name, id)
+				else:
+					_make_farm(root, level)      # ИЗМЕНЕНО 27.12.2026: ферма из кода (реалистичный стиль)
+				var crew := Node3D.new()     # ИЗМЕНЕНО 28.12.2026: работники вдоль забора — и у реалистичной фермы
+				crew.set_script(FarmCrew)
+				crew.name = "FarmCrew"
+				crew.set("half", Vector2(5.0, 7.0))
+				root.add_child(crew)
+				if SheetB.has_real("real_farm_shed"):   # ИЗМЕНЕНО 28.12.2026 (задание 15): сарай с теплицей за полем
+					var shed := SheetB.real("real_farm_shed", 6.0)
+					shed.position = Vector3(0, 0, -9.6)
+					root.add_child(shed)
 	if id == "workshop" and animate:
 		_build_gate()                         # ИЗМЕНЕНО 24.12, 02:30: улучшили Инженерный цех — ворота крепче
 	_build_wires.call_deferred()             # ИЗМЕНЕНО 09:00: провода — к новому/улучшенному зданию
@@ -849,17 +1349,53 @@ func _refresh_pad() -> void:
 	if _building_nodes.has("pad"):
 		_building_nodes["pad"].queue_free()
 		_building_nodes.erase("pad")
-	var level := Profile.building_level("radio")
-	if level == 0:
-		return
-	var root := Node3D.new()
+	var level := Profile.view_level("radio")
+	var ghost := level == 0
+	# ИЗМЕНЕНО 29.12.2026 (Никита: «почему-то вертолётную площадку я не вижу, что могу построить»). Площадка входит в
+	#   Радиовышку (с 25.12) и раньше появлялась только вместе с ней — до постройки на её месте было пусто, и никак не
+	#   понять, что она вообще есть. Теперь, пока вышки нет, стоит ПРИЗРАК площадки: полупрозрачный и серый.
+	#   Нажал на него — открывается постройка Радиовышки (см. _on_tap).
+	# у призрака корень — Marker3D: склейка (mesh_merge) берёт только простые Node3D, и призрак она не тронет
+	var root: Node3D = Marker3D.new() if ghost else Node3D.new()
 	root.position = PAD_POS
 	add_child(root)
 	root.scale = Vector3(1.15, 1.0, 1.15)            # как у зданий, но не выше: вертолёт садится на высоту 0.35 м
-	var model: Node3D = load("res://assets/models/buildings/bld2_helipad_%d.glb" % clampi(level, 1, 3)).instantiate()
-	model.rotation.y = -PI / 2.0                     # лицом во двор (к +X), как весь левый ряд
-	root.add_child(model)
-	ModelTex.apply(model)
+	# ИЗМЕНЕНО 28.12.2026 (Никита: «вертолётной площадки нету» — была серая реалистичная): игрушечная модель из
+	#   листа sheet_helipad (задание 14). Ширина площадки 5 м (как участок), высота — как нарисовано.
+	if not Style.TOY and SheetB.has_real("bld3_helipad"):
+		# ИЗМЕНЕНО 29.12.2026, 17:30 (задание 26; Никита: «хелипад — просто хелипад; должны стоять коробки по бокам»):
+		#   площадка с ящиками, заправщиком, будкой, ветроуказателем и бегущими огнями
+		var pad3 := _make_bld3("helipad", PLOT_SIZE)
+		pad3.rotation.y = -PI / 2.0                   # лицом во двор (к +X), как весь левый ряд
+		root.add_child(pad3)
+	elif SheetB.has_model("sheet_helipad"):
+		var pad := SheetB.model("sheet_helipad")
+		var w: float = SheetB.model_size("sheet_helipad").x
+		pad.scale = Vector3.ONE * (PLOT_SIZE / w)
+		pad.rotation.y = -PI / 2.0
+		root.add_child(pad)
+	else:
+		var model: Node3D = load("res://assets/models/buildings/bld2_helipad_%d.glb" % clampi(level, 1, 3)).instantiate()
+		model.rotation.y = -PI / 2.0                     # лицом во двор (к +X), как весь левый ряд
+		root.add_child(model)
+		ModelTex.apply(model)
+	if ghost:
+		_make_ghost(root)
+		return                                        # призрак не склеиваем со зданиями (у него свой прозрачный вид)
+	_building_nodes["pad"] = root
+
+
+# ПРИЗРАК (ИЗМЕНЕНО 29.12.2026, новая функция): всё внутри root — полупрозрачное и обесцвеченное.
+#   Видно, что здесь МОЖНО построить, но ещё не построено.
+func _make_ghost(root: Node3D) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.8, 0.85, 0.9, 0.35)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_override = mat
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.set_meta("ghost", true)
 	_building_nodes["pad"] = root
 
 
@@ -1101,7 +1637,7 @@ func _build_wires() -> void:
 	if _wires:
 		_wires.queue_free()
 		_wires = null
-	if Profile.building_level("power") <= 0:
+	if Profile.view_level("power") <= 0:
 		return
 	_wires = Node3D.new()
 	add_child(_wires)
@@ -1110,7 +1646,7 @@ func _build_wires() -> void:
 	# Порядок по кругу: угол здания вокруг центра замка (atan2). Соседние здания ~9 м — без доп. столбов.
 	var ids: Array = []
 	for id in PLOTS:
-		if Profile.building_level(id) > 0:
+		if Profile.view_level(id) > 0 and id != "farm":   # ИЗМЕНЕНО 27.12.2026: к ферме за стеной провода не тянем (столб стоял на грядках)
 			ids.append(id)
 	ids.sort_custom(func(x, y): return atan2(PLOTS[x].z - CENTER.z, PLOTS[x].x - CENTER.x) < atan2(PLOTS[y].z - CENTER.z, PLOTS[y].x - CENTER.x))
 	var tops := {}
@@ -1276,7 +1812,7 @@ func _spawn_workers(count: int) -> void:
 			2: _sphere(0.22, Vector3(0, 0.75, -0.25), Color(0.75, 0.68, 0.5), w)                     # мешок за спиной
 		w.position = _random_waypoint()
 		w.scale = Vector3.ONE * 1.4
-		_workers.append({"node": w, "target": _random_waypoint(), "wait": randf() * 2.0, "speed": randf_range(1.6, 2.4), "body": body, "head": head})
+		_workers.append({"node": w, "target": _random_waypoint(), "wait": randf() * 2.0, "speed": randf_range(1.6, 2.4) * 0.8, "body": body, "head": head})   # ИЗМЕНЕНО 27.12.2026 (План 4): рабочие ходят на 20 % медленнее
 
 
 func _random_waypoint() -> Vector3:
@@ -1449,12 +1985,20 @@ func _tap(screen_pos: Vector2) -> void:
 	var dir := camera.project_ray_normal(screen_pos)
 	if dir.y >= 0.0:
 		return
+	# ИЗМЕНЕНО 27.12.2026: нажали на фургон или торговца — окно обмена (событие 2)
+	if _trader_node and screen_pos.distance_to(camera.unproject_position(_trader_node.global_position + Vector3(0, 1.5, 0))) < 120.0 / _cam_zoom:
+		trader_tapped.emit()
+		return
+	# ИЗМЕНЕНО 27.12.2026: нажали на золотой ящик с вертолёта — забираем (событие 4)
+	if _outpost and _outpost.bonus_crate and screen_pos.distance_to(camera.unproject_position(_outpost.bonus_crate.global_position)) < 80.0 / _cam_zoom:
+		_outpost.collect_bonus_crate()
+		return
 	var keep_screen := camera.unproject_position(KEEP_POS + Vector3(0, 5, 2))
 	if screen_pos.distance_to(keep_screen) < 130.0 / _cam_zoom:
 		plot_selected.emit(KEEP_ID)
 		return
 	var p := origin + dir * (-origin.y / dir.y)
-	if absf(p.x - KEEP_POS.x) < 5.5 and absf(p.z - KEEP_POS.z) < 5.5:   # ИЗМЕНЕНО 26.12.2026, 13:20: площадка Штаба
+	if absf(p.x - KEEP_POS.x) < 8.5 and absf(p.z - KEEP_POS.z) < 5.0:   # ИЗМЕНЕНО 27.12.2026: Штаб длинный (≈16 × 7 м) — шире зона нажатия
 		plot_selected.emit(KEEP_ID)
 		return
 	for id in PLOTS:
@@ -1463,7 +2007,7 @@ func _tap(screen_pos: Vector2) -> void:
 			plot_selected.emit(id)
 			return
 	# ИЗМЕНЕНО 25.12, 23:30: нажал на вертолётную площадку — это тоже Радиовышка (если вышка построена, иначе там пусто)
-	if Profile.building_level("radio") > 0 and absf(p.x - PAD_POS.x) < PLOT_SIZE / 2 + 0.5 and absf(p.z - PAD_POS.z) < PLOT_SIZE / 2 + 0.5:
+	if absf(p.x - PAD_POS.x) < PLOT_SIZE / 2 + 0.5 and absf(p.z - PAD_POS.z) < PLOT_SIZE / 2 + 0.5:
 		plot_selected.emit("radio")
 
 
@@ -1585,10 +2129,132 @@ func _make_wild_plot(root: Node3D, seed_value: int, sign_id: String = "") -> voi
 		bag.rotation.y = rng.randf_range(-0.2, 0.2)
 
 
+
+
+
+
+
+# ИЗМЕНЕНО 28.12.2026, 19:25 (задание 16): ПОЛЕ ФЕРМЫ — модель из листа ChatGPT.
+#   Размер: длинная сторона 14 м — как у фермы из кода, поэтому работники (FarmCrew, half 5×7) и сарай встают как прежде.
+#   Поворот — калиткой к улице (plot_facing). Потоптанное поле (проиграли бой) — материалы темнее и бурее.
+func _make_farm_field(root: Node3D, field_name: String, id: String) -> void:
+	root.scale = Vector3.ONE
+	var field := SheetB.real(field_name, 14.0)
+	var face := plot_facing(id)
+	field.rotation.y = atan2(-face.x, -face.z)
+	root.add_child(field)
+	if Profile.farm_trampled_left() > 0:
+		for node in field.find_children("*", "MeshInstance3D", true, false):
+			var mi := node as MeshInstance3D
+			for i in mi.mesh.get_surface_count():
+				var m := mi.get_active_material(i) as StandardMaterial3D
+				if m:
+					var dm := m.duplicate() as StandardMaterial3D
+					dm.albedo_color = Color(0.75, 0.6, 0.45)     # бурый налёт: зелень вытоптана
+					mi.set_surface_override_material(i, dm)
+
+
+# ФЕРМА ИЗ КОДА (ИЗМЕНЕНО 27.12.2026): запасной вариант, если нет листа ChatGPT bld_farm_N (см. SHEETS).
+#   Грядки с капустой и тыквами, теплица, пугало; на 3-м уровне — ветряк.
+func _make_farm(root: Node3D, level: int) -> void:
+	root.scale = Vector3.ONE
+	var soil := _box(Vector3(10.0, 0.06, 14.0), Vector3(0, 0.03, 0), Color(0.42, 0.3, 0.2), root)
+	soil.name = "Soil"
+	var rows := 3 + level
+	# ИЗМЕНЕНО 27.12.2026, 16:50: ПОТОПТАННОЕ ПОЛЕ (проиграли бой) — кочаны приплюснуты и бурые
+	var trampled := Profile.farm_trampled_left() > 0
+	for r in rows:
+		var z := -5.5 + r * (11.0 / maxf(rows - 1, 1))
+		_box(Vector3(7.5, 0.18, 0.7), Vector3(-0.8, 0.12, z), Color(0.36, 0.25, 0.16), root)
+		for k in 6:
+			var cab := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.32
+			sm.height = 0.18 if trampled else 0.5                       # приплюснут
+			cab.mesh = sm
+			var green := Color(0.45, 0.85, 0.3) if (r + k) % 3 else Color(1.0, 0.55, 0.15)   # капуста и тыквы
+			cab.material_override = _mat(green.lerp(Color(0.45, 0.33, 0.2), 0.65) if trampled else green)
+			cab.position = Vector3(-4.0 + k * 1.3, 0.26 if trampled else 0.38, z)
+			root.add_child(cab)
+	var gh := _box(Vector3(3.2, 2.2, 4.0), Vector3(3.2, 1.1, -3.0), Color(0.85, 0.95, 0.95), root)
+	gh.material_override = _mat(Color(0.8, 0.95, 1.0, 0.45), 0.2)
+	(gh.material_override as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_box(Vector3(0.12, 2.2, 0.12), Vector3(3.5, 1.1, 3.5), Color(0.45, 0.32, 0.2), root)
+	_box(Vector3(1.4, 0.12, 0.12), Vector3(3.5, 1.7, 3.5), Color(0.45, 0.32, 0.2), root)
+	_box(Vector3(0.5, 0.6, 0.35), Vector3(3.5, 1.5, 3.5), Color(0.75, 0.25, 0.2), root)
+	var head := _box(Vector3(0.38, 0.38, 0.38), Vector3(3.5, 2.05, 3.5), Color(0.95, 0.75, 0.35), root)
+	head.name = "Scarecrow"
+	if level >= 3:
+		_box(Vector3(0.25, 5.0, 0.25), Vector3(-4.2, 2.5, -6.0), Color(0.6, 0.6, 0.62), root)
+		var rotor := Node3D.new()
+		rotor.name = "Spin_farm"
+		rotor.position = Vector3(-4.2, 5.0, -5.8)
+		root.add_child(rotor)
+		for b in 3:
+			var blade := _box(Vector3(0.25, 2.2, 0.05), Vector3(0, 1.1, 0), Color(0.95, 0.95, 0.95), rotor)
+			blade.get_parent().rotation.z = 0
+			blade.rotation.z = 0
+			var arm := Node3D.new()
+			arm.rotation.z = b * TAU / 3.0
+			rotor.add_child(arm)
+			blade.reparent(arm, false)
+		_spinners.append([rotor, Vector3(0, 0, 1), 2.0])
 # ИЗМЕНЕНО 24.12, 01:40: куда «смотрит» здание — во двор, ПЕРПЕНДИКУЛЯРНО своей стене
 #   (левый ряд → +X, правый → −X, у задней стены → +Z), а не наискосок на центр.
+# ИЗМЕНЕНО 27.12.2026, 19:00: ТОРГОВЕЦ НА БАЗЕ (ЗАДАНИЕ 13: фургон и торговец из листов ChatGPT).
+#   Хаб раз в секунду зовёт refresh_trader(): торговец приехал — ставим у Торгового поста пёстрый фургон
+#   и самого торговца (он покачивается, будто зазывает); уехал — убираем.
+var _trader_node: Node3D = null
+const TRADER_SPOT := Vector3(10.5, 0, 12.0)    # улица от ворот, рядом с Торговым постом (6, 9)
+
+func refresh_trader() -> void:
+	var here := not Profile.trader_offer.is_empty()
+	if here and _trader_node == null:
+		const Props = preload("res://scripts/td/sheet_props.gd")
+		_trader_node = Node3D.new()
+		_trader_node.position = TRADER_SPOT + Vector3(0, 0, -0.5)   # ИЗМЕНЕНО 30.12.2026: дальше от стены
+		add_child(_trader_node)
+		if SheetB.has_sheet("sheet_trader_truck"):
+			Props.box(_trader_node, "sheet_trader_truck", Vector3.ZERO, PI * 0.5, 5.0)   # фургон боком к улице
+		if SheetB.has_sheet("sheet_trader"):
+			var man := Props.sprite(_trader_node, "sheet_trader", Vector3(-1.2, 0, 3.0), 1.7)
+			var tw := man.create_tween().set_loops()
+			tw.tween_property(man, "position:y", 0.12, 0.35).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(man, "position:y", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
+		if not Style.TOY and SheetB.has_real("real_trader_truck"):
+			# ИЗМЕНЕНО 28.12.2026 (задание 15): реалистичный фургон и сам торговец — модели из листов ChatGPT
+			var van := SheetB.real("real_trader_truck", 5.0)   # ИЗМЕНЕНО 30.12.2026: 6 → 5 м, задевал рынок и стену
+			van.rotation.y = PI * 0.5
+			_trader_node.add_child(van)
+			if SheetB.has_real("real_trader"):
+				var man := SheetB.real("real_trader", 1.8, true)
+				man.position = Vector3(-1.4, 0, 3.2)
+				man.rotation.y = PI + 0.3                 # лицом к улице и камере
+				_trader_node.add_child(man)
+				var tw := man.create_tween().set_loops()  # переминается с ноги на ногу
+				tw.tween_property(man, "rotation:y", PI + 0.1, 1.4).set_trans(Tween.TRANS_SINE)
+				tw.tween_property(man, "rotation:y", PI + 0.5, 1.4).set_trans(Tween.TRANS_SINE)
+		elif not Style.TOY:
+			# ИЗМЕНЕНО 28.12.2026: реалистичный торговец — грузовик аванпоста боком к улице и человек-офицер рядом
+			var truck: Node3D = load("res://assets/models/outpost/op_truck.glb").instantiate()
+			truck.rotation.y = PI * 0.5
+			truck.scale = Vector3.ONE * 0.8
+			ModelTex.apply(truck)
+			_trader_node.add_child(truck)
+			var p: Dictionary = PeopleModels.make("officer")
+			p.node.position = Vector3(-1.4, 0, 3.0)
+			p.node.rotation.y = PI * 0.15
+			_trader_node.add_child(p.node)
+		Effects.play_sound("truck_in")
+	elif not here and _trader_node:
+		_trader_node.queue_free()
+		_trader_node = null
+
+
 func plot_facing(id: String) -> Vector3:
 	var c: Vector3 = PLOTS[id]
+	if id == "farm" or id == "lab":    # ИЗМЕНЕНО 29.12.2026 23:30: лаборатория стояла к камере боком — входа не видно
+		return Vector3(0, 0, 1)    # ИЗМЕНЕНО 27.12.2026: ферма «смотрит» к камере (воротами к улице)
 	if c.z < -24.8:
 		return Vector3(0, 0, 1)
 	return Vector3(-signf(c.x), 0, 0)
@@ -1899,7 +2565,7 @@ func wall_r(ang: float) -> float:
 		var b: Vector2 = _poly[(i + 1) % n]
 		var e := b - a
 		var den := d.cross(e)
-		if absf(den) < 1e-6:
+		if absf(den) < 1e-06:
 			continue
 		var t := a.cross(e) / den               # расстояние вдоль луча до прямой отрезка
 		var u := a.cross(d) / den               # где на отрезке (0…1)
@@ -2190,8 +2856,8 @@ func _build_plaza() -> void:
 	#   разметка. Вокруг плаца — кольцевая дорога, по ней патрулирует танк (castle_outpost.gd).
 	# ИЗМЕНЕНО 26.12.2026, 13:20 (Никита: «убрал бы круг»): круглый плац, флагшток и жёлтое кольцо убраны. Теперь это
 	#   квадратная бетонная плита под Штаб, вокруг неё — квартал улиц (см. _build_roads).
-	var slab := _box(Vector3(14.6, 0.08, 14.6), PLAZA_CENTER + Vector3(0, 0.04, 0), Color.WHITE)
-	slab.material_override = Maps._tex("t3_concrete_slabs", 4.0, Color(0.68, 0.68, 0.66))
+	# ИЗМЕНЕНО 29.12.2026 (Никита: «убираем площадь по центру»): бетонной плиты площади больше нет — там обычный двор
+	return   # ИЗМЕНЕНО 26.12.2026, 19:10: двор базы — плиты с пятнами и травой в швах (задание 7, часть E)
 	# ИЗМЕНЕНО 22.12, 08:20 (Никита: «башня в центре нехорошо прорисована — убрать»): часовой колонны
 	# на площади больше нет (и её колокола-часов). Функция _update_clocks пустая (нет стрелок).
 
@@ -2428,15 +3094,28 @@ func _merge_buildings() -> void:
 	for sp in _spinners:
 		if is_instance_valid(sp[0]):
 			live[sp[0]] = true
+	# ИЗМЕНЕНО 27.12.2026: работники фермы ходят — их нельзя «вклеивать» в неподвижную сетку
+	for crew in find_children("FarmCrew", "Node3D", true, false):
+		live[crew] = true
+	# ИЗМЕНЕНО 29.12.2026, 19:20: движущиеся части и эффекты зданий (bld_part.gd, bld_fx.gd) — тоже живые,
+	#   иначе склейка «вклеит» вентилятор и кран в неподвижную сетку и они перестанут двигаться
+	for n in find_children("*", "Node3D", true, false):
+		if n.get_script() == BldPart or n.get_script() == BldFx or n.get_script() == ROOF_VENT or n.get_script() == PUMPJACK:
+			live[n] = true   # ИЗМЕНЕНО 20:15: вентиляция и качалка тоже двигаются — не склеивать
 	var holder := Node3D.new()
 	var count := 0
 	for id in _building_nodes:
 		var root: Node3D = _building_nodes[id]
+		if is_instance_valid(root) and root.has_meta("ghost"):   # ИЗМЕНЕНО 29.12.2026: призрак площадки не склеиваем
+			continue
 		if not is_instance_valid(root) or root.is_queued_for_deletion():
 			continue
 		for mi in root.find_children("*", "MeshInstance3D", true, false):
 			var m := mi as MeshInstance3D
-			if m.mesh == null or not m.visible or _under_live(m, live) or MeshMerge._is_billboard(m):
+
+
+
+			if m.mesh == null or (not m.visible and not m.has_meta("_merged")) or _under_live(m, live) or MeshMerge._is_billboard(m):
 				continue
 			var copy := MeshInstance3D.new()
 			copy.mesh = m.mesh
@@ -2449,6 +3128,7 @@ func _merge_buildings() -> void:
 			copy.cast_shadow = m.cast_shadow
 			holder.add_child(copy)
 			m.visible = false
+			m.set_meta("_merged", true)   # ИЗМЕНЕНО 27.12.2026, 01:40: метка «спрятано склейкой» — следующая склейка возьмёт его снова
 			count += 1
 	add_child(holder)
 	MeshMerge.merge_static(holder)

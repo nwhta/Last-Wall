@@ -55,7 +55,7 @@ func build() -> void:
 		_building(LEFT[k], Vector3(-(half - 3.6), 0, z), Vector3(1, 0, 0))
 		_building(RIGHT[k], Vector3(half - 3.6, 0, z), Vector3(-1, 0, 0))
 	# штаб у задней стены
-	var hq_lvl := clampi(Profile.building_level("boiler"), 1, 3)
+	var hq_lvl := clampi(Profile.view_level("boiler"), 1, 3)
 	var hq: Node3D = load("res://assets/models/buildings/bld2_hq_%d.glb" % hq_lvl).instantiate()
 	hq.scale = Vector3.ONE * 1.8
 	hq.position = Vector3(0, 0, z1 - 4.5)
@@ -90,7 +90,7 @@ func _building(id: String, pos: Vector3, face: Vector3) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	add_child(root)
-	var lvl := Profile.building_level("radio" if id == "pad" else id)   # ИЗМЕНЕНО 25.12, 23:30: площадка — уровня вышки
+	var lvl := Profile.view_level("radio" if id == "pad" else id)   # ИЗМЕНЕНО 25.12, 23:30: площадка — уровня вышки
 	if lvl <= 0 or not BUILDING_MODELS.has(id):
 		_slab(Vector3(5.0, 0.12, 5.0), Vector3(0, 0.06, 0), Maps._tex("tex_op_concrete", 3.0, Color(0.62, 0.62, 0.6)), root)
 		return

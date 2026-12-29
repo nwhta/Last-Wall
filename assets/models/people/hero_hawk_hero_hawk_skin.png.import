@@ -3,18 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dm0r2spmfky6a"
-path="res://.godot/imported/hero_hawk_hero_hawk_skin.png-2e0aa098e206a45f15327fa1ca3385d3.ctex"
+path.s3tc="res://.godot/imported/hero_hawk_hero_hawk_skin.png-2e0aa098e206a45f15327fa1ca3385d3.s3tc.ctex"
+path.etc2="res://.godot/imported/hero_hawk_hero_hawk_skin.png-2e0aa098e206a45f15327fa1ca3385d3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "859a748bce98c625a90bee4f2f8a2bd5"
+"md5": "c73b638693beaf647a9d409a07172ba6"
 }
 
 [deps]
 
 source_file="res://assets/models/people/hero_hawk_hero_hawk_skin.png"
-dest_files=["res://.godot/imported/hero_hawk_hero_hawk_skin.png-2e0aa098e206a45f15327fa1ca3385d3.ctex"]
+dest_files=["res://.godot/imported/hero_hawk_hero_hawk_skin.png-2e0aa098e206a45f15327fa1ca3385d3.s3tc.ctex", "res://.godot/imported/hero_hawk_hero_hawk_skin.png-2e0aa098e206a45f15327fa1ca3385d3.etc2.ctex"]
 
 [params]
 

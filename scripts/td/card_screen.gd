@@ -75,7 +75,7 @@ func _build() -> void:
 	column.add_child(_title)
 
 	_cards_box = VBoxContainer.new()
-	_cards_box.add_theme_constant_override("separation", 16)
+	_cards_box.add_theme_constant_override("separation", 10)   # ИЗМЕНЕНО 29.12.2026: 16 → 10 (5 карт)
 	column.add_child(_cards_box)
 
 	_reroll_button = Button.new()
@@ -136,6 +136,7 @@ func show_offer(level: int, offer: Array, combos: Array, rerolls: int) -> void:
 # величину 300×CARD_H, а потом уменьшаем scale = 0.7 — так все рисунки остаются чёткими.
 # Обёртка (Control) нужна для раскладки: HBox смотрит на её размер, а не на масштаб карты.
 # ===============================================================
+const MEDAL := 112.0   # ИЗМЕНЕНО 29.12.2026: медальон карты (было 150)
 const CARD_H := 640.0
 const CARD_SCALE := 0.7
 const FRAMES := {"common": "card_frame_common", "rare": "card_frame_rare", "epic": "card_frame_epic", "build": "card_frame_rare"}
@@ -147,6 +148,11 @@ const TARGET_ICONS := {"cannon": "tower_autocannon", "mortar": "tower_mortar", "
 
 
 func _card_icon(card_id: String, card: Dictionary) -> String:
+	# ИЗМЕНЕНО 26.12.2026, 19:00 (задание 7, часть H): у 24 карточек улучшений своя картинка ChatGPT —
+	#   assets/ui/cards/<id карточки>.png. Есть файл — берём его, нет — как раньше, значок башни.
+	#   UISkin.icon ищет в assets/ui/icons, поэтому путь начинается с «../».
+	if ResourceLoader.exists("res://assets/ui/cards/%s.png" % card_id):
+		return "../cards/" + card_id
 	if card.target == "build":
 		for key in TARGET_ICONS:
 			if card_id.contains(key):
@@ -247,7 +253,7 @@ func _make_card(card_id: String, combo: bool) -> Control:
 	# ИЗМЕНЕНО 23.12, 17:45 (отзыв Никиты: «плашка должна быть по тексту полностью»):
 	# рамка — panel_small (тонкий стальной обод ~12 px вместо толстой балки panel_big).
 	# Поля 26/22 — чуть больше обода: медальон и текст стоят ВНУТРИ рамки, ничего не вылезает.
-	button.add_theme_stylebox_override("panel", UISkin.box("arcade/arc_wide_" + WIDE.get(card.rarity, "common"), Vector4(34, 30, 34, 38)))   # ИЗМЕНЕНО 25.12, 19:30
+	button.add_theme_stylebox_override("panel", UISkin.box("arcade/arc_wide_" + WIDE.get(card.rarity, "common"), Vector4(30, 20, 30, 26)))   # ИЗМЕНЕНО 25.12, 19:30
 	if GLOW.has(card.rarity):
 		_glow(button, card.rarity)
 	# нажатие: PanelContainer не кнопка, поэтому ловим касание сами.
@@ -266,19 +272,21 @@ func _make_card(card_id: String, combo: bool) -> Control:
 	button.add_child(row)
 	# медальон: тёмный круг с латунным ободом + иконка
 	var medal := Panel.new()
-	medal.custom_minimum_size = Vector2(150, 150)
+	# ИЗМЕНЕНО 29.12.2026 (Никита: «скиллов до 5»): 5 карт должны влезть в экран — карта ниже на ~четверть:
+	#   медальон 150 → 112, шрифты 30/22/26 → 26/19/22, поля рамки меньше
+	medal.custom_minimum_size = Vector2(MEDAL, MEDAL)
 	medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	medal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ms := StyleBoxFlat.new()
 	ms.bg_color = Color(0.09, 0.07, 0.06)
 	ms.border_color = rarity_color              # ИЗМЕНЕНО 25.12, 19:30: обод — цвета редкости, как рамка
 	ms.set_border_width_all(5)
-	ms.set_corner_radius_all(75)
+	ms.set_corner_radius_all(int(MEDAL / 2))
 	medal.add_theme_stylebox_override("panel", ms)
 	row.add_child(medal)
-	var ic := UISkin.icon(_card_icon(card_id, card), 124)
-	ic.position = Vector2(13, 13)
-	ic.size = Vector2(124, 124)
+	var ic := UISkin.icon(_card_icon(card_id, card), MEDAL - 22)
+	ic.position = Vector2(11, 11)
+	ic.size = Vector2(MEDAL - 22, MEDAL - 22)
 	medal.add_child(ic)
 	var col := VBoxContainer.new()
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -286,7 +294,7 @@ func _make_card(card_id: String, combo: bool) -> Control:
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_theme_constant_override("separation", 4)
 	row.add_child(col)
-	var title := _label(tr(card.name), 30, Color(1.0, 0.9, 0.62))
+	var title := _label(tr(card.name), 26, Color(1.0, 0.9, 0.62))
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(title)
 	var meta := HBoxContainer.new()
@@ -294,9 +302,9 @@ func _make_card(card_id: String, combo: bool) -> Control:
 	meta.add_theme_constant_override("separation", 10)
 	col.add_child(meta)
 	if card.rarity in ["rare", "epic"]:         # ИЗМЕНЕНО 25.12, 19:30: камешек редкости перед словом
-		meta.add_child(UISkin.icon("../arcade/arc_gem_" + card.rarity, 30))
-	meta.add_child(_label(tr(Cards.RARITY_NAMES[card.rarity]), 22, rarity_color))
-	meta.add_child(_label("· " + tr(Cards.TARGET_NAMES[card.target]), 22, Color(0.82, 0.8, 0.74)))
+		meta.add_child(UISkin.icon("../arcade/arc_gem_" + card.rarity, 24))
+	meta.add_child(_label(tr(Cards.RARITY_NAMES[card.rarity]), 19, rarity_color))
+	meta.add_child(_label("· " + tr(Cards.TARGET_NAMES[card.target]), 19, Color(0.82, 0.8, 0.74)))
 	if combo:                                   # значок КОМБО — в правом верхнем углу карты, не в строке
 		var badge := _badge(tr("COMBO"), Color(0.25, 0.6, 1.0))
 		# ИЗМЕНЕНО: PanelContainer растягивает каждого ребёнка на всю карту, поэтому значок
@@ -309,7 +317,8 @@ func _make_card(card_id: String, combo: bool) -> Control:
 		badge.offset_top = -34
 		badge.offset_right = 0
 		layer.add_child(badge)
-	var desc := _label(tr(card.desc), 26, Color(0.97, 0.93, 0.84))
+	var desc_text := tr(card.desc) % Cards.repair_amount if card_id == "repair" else tr(card.desc)   # ИЗМЕНЕНО 29.12.2026: сумма ремонта
+	var desc := _label(desc_text, 22, Color(0.97, 0.93, 0.84))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(desc)
 	# ИЗМЕНЕНО 03:15: Label с переносом строк не знает свою высоту, пока не знает ширину.
@@ -329,7 +338,7 @@ func _make_card(card_id: String, combo: bool) -> Control:
 # ИЗМЕНЕНО 23.12 18:40: НОВАЯ функция — свободная ширина под текст карты.
 # экран − поля колонки (2×20) − поля рамки (34+34) − медальон 150 − промежуток 18 − запас 6.
 func _text_width() -> float:
-	return maxf(120.0, get_viewport().get_visible_rect().size.x - 40.0 - 68.0 - 150.0 - 18.0 - 6.0)
+	return maxf(120.0, get_viewport().get_visible_rect().size.x - 40.0 - 60.0 - MEDAL - 18.0 - 6.0)
 
 
 # ИЗМЕНЕНО 23.12 18:40: НОВАЯ функция — окно поменяло размер.
@@ -374,17 +383,19 @@ func show_tower_pick(card_id: String, spots: Array, camera: Camera3D) -> void:
 	var hint := tr("“%s”\nTap the slot to build on") if card.target == "build" else tr("“%s”\nTap the tower to upgrade")
 	_pick_hint.text = hint % tr(card.name)
 
+	# ИЗМЕНЕНО 27.12.2026, 14:50 (Никита: «надпись ВЫБРАТЬ налезает на соседнюю кнопку; покажи рисунком со стрелочкой,
+	#   куда можно поставить, и чуть-чуть потряхивай»). Вместо широкой зелёной кнопки — маленький МАРКЕР над местом:
+	#   зелёный кружок с «+» (строить) или «▲» (улучшить) и жёлтая стрелка вниз. Стрелка подпрыгивает, кружок
+	#   покачивается — глаз сам цепляется. Каждый маркер со своей задержкой, чтобы не дёргались хором.
+	var k := 0
 	for spot in spots:
-		var screen_pos := camera.unproject_position(spot[0] + Vector3(0, 3.2, 0))
-		var button := Button.new()
-		button.text = tr("SELECT")
-		button.add_theme_font_size_override("font_size", 24)
-		UISkin.button(button, "green")       # ИЗМЕНЕНО (21.12, 23:10): нарисованная кнопка
-		button.size = Vector2(130, 60)
-		button.position = screen_pos - button.size / 2.0
+		var screen_pos := camera.unproject_position(spot[0] + Vector3(0, 2.6, 0))
 		var payload = spot[1]
-		button.pressed.connect(func(): tower_picked.emit(payload))
-		_pick_root.add_child(button)
+		var marker := _slot_marker(card.target == "build", k * 0.15)
+		marker.position = screen_pos - marker.size / 2.0
+		marker.pressed.connect(func(): tower_picked.emit(payload))
+		_pick_root.add_child(marker)
+		k += 1
 
 	var cancel := Button.new()
 	cancel.text = tr("Back to cards")
@@ -397,6 +408,60 @@ func show_tower_pick(card_id: String, spots: Array, camera: Camera3D) -> void:
 	cancel.offset_left = -170
 	cancel.offset_right = 170
 	cancel.pressed.connect(func(): pick_cancelled.emit())
+
+
+# МАРКЕР МЕСТА: невидимая кнопка 96×124 (большая — легко попасть пальцем), внутри рисуем сами (draw-функции):
+#   внизу кружок с белым «+»/«▲» и толстой обводкой (игрушечный стиль), над ним стрелка, которая прыгает вверх-вниз.
+func _slot_marker(build: bool, delay: float) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.size = Vector2(96, 124)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	var art := Control.new()                    # всё, что рисуем, — в этом узле (его и трясём)
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.size = b.size
+	art.pivot_offset = Vector2(48, 96)          # качается вокруг кружка
+	b.add_child(art)
+	var arrow := Control.new()
+	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arrow.size = Vector2(96, 60)
+	art.add_child(arrow)
+	art.draw.connect(func():
+		var c := Vector2(48, 96)
+		art.draw_circle(c + Vector2(0, 4), 26.0, Color(0, 0, 0, 0.35))            # тень
+		art.draw_circle(c, 26.0, Color(0.1, 0.1, 0.1))                             # толстая тёмная обводка
+		art.draw_circle(c, 21.0, Color(0.3, 0.85, 0.3) if build else Color(0.3, 0.65, 1.0))
+		art.draw_circle(c - Vector2(5, 6), 8.0, Color(1, 1, 1, 0.35))              # блик
+		if build:
+			art.draw_rect(Rect2(c - Vector2(11, 3.5), Vector2(22, 7)), Color.WHITE)
+			art.draw_rect(Rect2(c - Vector2(3.5, 11), Vector2(7, 22)), Color.WHITE)
+		else:
+			art.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -12), c + Vector2(11, 7), c + Vector2(-11, 7)]), Color.WHITE))
+	arrow.draw.connect(func():
+		var pts := PackedVector2Array([Vector2(36, 8), Vector2(60, 8), Vector2(60, 30), Vector2(72, 30), Vector2(48, 54), Vector2(24, 30), Vector2(36, 30)])
+		arrow.draw_colored_polygon(pts, Color(0.1, 0.1, 0.1))                     # обводка — та же фигура, чуть сдвинута
+		var inner := PackedVector2Array()
+		for q in pts:
+			inner.append(Vector2(48, 30) + (q - Vector2(48, 30)) * 0.78)
+		arrow.draw_colored_polygon(inner, Color(1.0, 0.85, 0.2)))
+	# анимации: стрелка прыгает (0 → −12 px), кружок покачивается ±0.12 рад; бесконечно (set_loops)
+	var hop := arrow.create_tween().set_loops()
+	hop.tween_interval(delay)
+	hop.tween_property(arrow, "position:y", -12.0, 0.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	hop.tween_property(arrow, "position:y", 0.0, 0.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	var wob := art.create_tween().set_loops()
+	wob.tween_interval(delay + 0.4)
+	wob.tween_property(art, "rotation", 0.12, 0.08)
+	wob.tween_property(art, "rotation", -0.12, 0.08)
+	wob.tween_property(art, "rotation", 0.06, 0.07)
+	wob.tween_property(art, "rotation", 0.0, 0.07)
+	wob.tween_interval(0.9)
+	# появление: «выпрыгивает» из нуля
+	art.scale = Vector2.ZERO
+	art.create_tween().tween_property(art, "scale", Vector2.ONE, 0.3).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	return b
 
 
 func close() -> void:

@@ -3,18 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c80utq785tujc"
-path="res://.godot/imported/pp_officer_pp_officer_skin.png-c53c7e63430bb331d55cfd6a68725b5c.ctex"
+path.s3tc="res://.godot/imported/pp_officer_pp_officer_skin.png-c53c7e63430bb331d55cfd6a68725b5c.s3tc.ctex"
+path.etc2="res://.godot/imported/pp_officer_pp_officer_skin.png-c53c7e63430bb331d55cfd6a68725b5c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "e55650fcb0e878ce3110c0910dca0e27"
+"md5": "c8c5d3c69dc808350e5c512e3cbaa276"
 }
 
 [deps]
 
 source_file="res://assets/models/people/pp_officer_pp_officer_skin.png"
-dest_files=["res://.godot/imported/pp_officer_pp_officer_skin.png-c53c7e63430bb331d55cfd6a68725b5c.ctex"]
+dest_files=["res://.godot/imported/pp_officer_pp_officer_skin.png-c53c7e63430bb331d55cfd6a68725b5c.s3tc.ctex", "res://.godot/imported/pp_officer_pp_officer_skin.png-c53c7e63430bb331d55cfd6a68725b5c.etc2.ctex"]
 
 [params]
 

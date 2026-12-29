@@ -1,3 +1,4 @@
 # Кэш Godot — пересоздаётся сам, в Git не нужен
 .godot/
 *.tmp
+__pycache__/

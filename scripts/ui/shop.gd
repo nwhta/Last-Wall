@@ -97,9 +97,9 @@ static func seconds_left() -> int:
 #   (или предложение дня уже куплено). daily_index — номер предложения дня, −1 — обычный товар.
 # ===============================================================
 static func buy(it: Dictionary, daily_index: int = -1) -> Array:
-	if Profile.resources.gold < it.price or (daily_index >= 0 and daily_bought(daily_index)):
+	if Profile.resources.metal < it.price or (daily_index >= 0 and daily_bought(daily_index)):
 		return []
-	Profile.resources.gold -= it.price
+	Profile.resources.metal -= it.price
 	if daily_index >= 0:
 		if Profile.shop_day != today():        # первая покупка нового дня — забыть вчерашние
 			Profile.shop_day = today()

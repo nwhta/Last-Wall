@@ -8,6 +8,7 @@ extends CanvasLayer
 
 const Cards = preload("res://scripts/td/cards.gd")
 const HeroScript = preload("res://scripts/td/hero.gd")
+const UISkin = preload("res://scripts/ui/skin.gd")   # ИЗМЕНЕНО 29.12.2026: оформление кнопки «Убрать»
 
 const HOLD_TIME := 0.45      # сколько держать палец, секунд
 const HIT_RADIUS := 110.0    # насколько близко к башне надо нажать (в пикселях экрана)
@@ -16,6 +17,7 @@ const MOVE_CANCEL := 40.0    # если палец «поехал» дальше
 var camera: Camera3D
 var get_towers: Callable     # функция из game.gd, которая возвращает живые башни
 var tower_names: Dictionary  # Kind → название
+var remove_tower: Callable   # ИЗМЕНЕНО 29.12.2026: функция из game.gd — убрать башню (освободить гнездо)
 
 var _pressed := false
 var _press_pos := Vector2.ZERO
@@ -175,6 +177,8 @@ func _show(tower) -> void:
 	_text.add_child(stats)
 	if tower.is_main:
 		_text.add_child(_label(tr("Main tower — hold the field to aim"), 15, Color(1.0, 0.55, 0.25)))
+	elif remove_tower.is_valid():
+		_text.add_child(_remove_button(tower))
 	_ring.global_position = Vector3(tower.global_position.x, 0.05, tower.global_position.z)
 	_ring.scale = Vector3(range_m, 1.0, range_m)
 	_ring.visible = true
@@ -207,6 +211,30 @@ func _show(tower) -> void:
 	_panel.position = Vector2(
 		clampf(anchor.x - size.x / 2.0, 10.0, screen.x - size.x - 10.0),
 		clampf(anchor.y - size.y, 10.0, screen.y - size.y - 10.0))
+
+
+# КНОПКА «УБРАТЬ» (ИЗМЕНЕНО 29.12.2026, новая функция; Никита: «кнопка — не продать, а убрать для перестройки,
+#   чтобы поставить другую пушку»). Защита от случайного касания: первое нажатие — «Точно убрать?» (3 с),
+#   второе — убирает. Гнездо становится пустым → в картах снова выпадают постройки башен на это место.
+func _remove_button(tower) -> Button:
+	var b := Button.new()
+	b.text = tr("Remove turret")
+	UISkin.button(b, "red")
+	b.custom_minimum_size = Vector2(0, 52)
+	b.add_theme_font_size_override("font_size", 20)
+	var armed := [false]                         # массив — чтобы лямбды меняли одно и то же значение
+	b.pressed.connect(func():
+		if not armed[0]:
+			armed[0] = true
+			b.text = tr("Sure? Tap again")
+			get_tree().create_timer(3.0, true).timeout.connect(func():
+				if is_instance_valid(b):
+					armed[0] = false
+					b.text = tr("Remove turret"))
+			return
+		_hide()
+		remove_tower.call(tower))
+	return b
 
 
 func _hide() -> void:

@@ -10,6 +10,9 @@ var _max := 0
 var _blue := 0
 var _pop := 0.0                      # 1 → 0: сколько ещё «подпрыгивает» только что потерянное или вернувшееся сердце
 var _tex := {}
+# ИЗМЕНЕНО 29.12.2026, 16:40 (сердца переехали в общий HUD): fit_width > 0 — всё в ОДИН ряд шириной не больше fit_width.
+#   В панели второй ряд налез бы на ресурсы, поэтому при 12 сердцах каждое просто становится меньше.
+var fit_width := 0.0
 
 
 func _ready() -> void:
@@ -37,10 +40,16 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	for i in _max + _blue:
+	var n := _max + _blue
+	var px := PX
+	var per_row := PER_ROW
+	if fit_width > 0.0 and n > 0:
+		per_row = n                                   # один ряд
+		px = minf(PX, fit_width / n)                  # и сердце меньше, если не влезает
+	for i in n:
 		var kind := "blue" if i >= _max else ("full" if i < _hp else "empty")
-		var at := Vector2((i % PER_ROW) * PX + PX / 2.0, (i / PER_ROW) * PX + PX / 2.0)
-		var size := PX * (1.0 + (0.45 * _pop if i == _hp or i == _hp - 1 else 0.0))
+		var at := Vector2((i % per_row) * px + px / 2.0, (i / per_row) * px + px / 2.0)
+		var size := px * (1.0 + (0.45 * _pop if i == _hp or i == _hp - 1 else 0.0))
 		if _tex.has(kind):
 			draw_texture_rect(_tex[kind], Rect2(at - Vector2.ONE * size / 2.0, Vector2.ONE * size), false)
 			continue

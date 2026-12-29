@@ -889,8 +889,8 @@ func _roof_mg_nest(at: Vector3) -> void:
 	var gun := Maps._mat(Color(0.1, 0.11, 0.1))
 	var barrel := _box(Vector3(0.08, 0.08, 1.2), at + Vector3(0, 0.72, -0.6), gun)
 	barrel.rotation.x = 0.06
-	_box(Vector3(0.22, 0.2, 0.5), at + Vector3(0, 0.7, 0.05), gun)
-	_box(Vector3(0.18, 0.15, 0.12), at + Vector3(0.18, 0.72, 0.0), Maps._mat(Color(0.25, 0.3, 0.2)))   # лента
+	var gun_body := _box(Vector3(0.22, 0.2, 0.5), at + Vector3(0, 0.7, 0.05), gun)
+	var gun_belt := _box(Vector3(0.18, 0.15, 0.12), at + Vector3(0.18, 0.72, 0.0), Maps._mat(Color(0.25, 0.3, 0.2)))   # лента
 	# ИЗМЕНЕНО 25.12, 03:05 (Никита: «человек двигает руками, от него идёт дым от курева — чтобы всё живое»):
 	#   у модели пулемётчика правая рука — отдельный узел Arm_R с сигаретой. Каждые 5–8 с он затягивается:
 	#   поднимает руку ко рту → огонёк разгорается → опускает руку → выдыхает облачко дыма изо рта.
@@ -900,10 +900,18 @@ func _roof_mg_nest(at: Vector3) -> void:
 	man.position = at + Vector3(-0.4, 0, 0.7)
 	man.rotation.y = 0.25
 	_world.add_child(man)
+	if p.get("real", false):
+		# ИЗМЕНЕНО 28.12.2026, 21:40 (задание 18): настоящий пулемётчик — стоит за пулемётом на мешках, руки на нём.
+		#   Код-пулемёт из брусков прячем, вместо него — модель пулемёта на сошках из листа ChatGPT.
+		barrel.visible = false
+		gun_body.visible = false
+		gun_belt.visible = false
+		_mg_pose(p, at)
+		return
 	_smoker = p
 	if p.ember:
 		PeopleModels.smoke(p.ember, Vector3.ZERO)
-	if p.arm:
+	if p.arm and p.ember:      # ИЗМЕНЕНО 28.12.2026: у куба-заглушки огонька нет — руку не поднимаем
 		# угол подъёма руки: на сколько повернуть вокруг оси X (через плечо), чтобы огонёк оказался у рта.
 		#   Поворот вокруг X — это поворот точки (y, z) на угол θ: считаем углы «до» и «после» через atan2.
 		var arm: Node3D = p.arm
@@ -993,6 +1001,49 @@ func _roof_sniper(at: Vector3) -> void:
 	var man := _figure(at, PI + 0.3, "sniper")
 	man.scale = Vector3.ONE * 1.25     # стоит далеко на крыше — чуть крупнее, иначе его почти не видно
 	_sniper = man
+	if PeopleModels.has_real("sniper"):
+		_sniper_pose(man)
+
+
+# ИЗМЕНЕНО 28.12.2026, 21:40 (задание 18): ПОЗЫ настоящих людей на главном экране.
+# Как поднять руку: рука висит вниз из плеча. Поворот вокруг оси X на угол θ переводит «вниз» (0, −1, 0)
+#   в (0, −cos θ, −sin θ): при θ = 90° рука смотрит прямо вперёд (−Z — перед модели), при θ ≈ 115° — вперёд и чуть вверх.
+#   Поворот вокруг Z сводит руки к середине груди (ладони встречаются на бинокле или на пулемёте).
+func _arm_pose(p: Dictionary, raise: float, inward: float) -> void:
+	if p.get("arm_l"):
+		p.arm_l.rotation = Vector3(raise, 0, -inward)
+	if p.get("arm_r"):
+		p.arm_r.rotation = Vector3(raise, 0, inward)
+
+
+var _mg_man: Dictionary = {}
+
+func _mg_pose(p: Dictionary, at: Vector3) -> void:
+	_mg_man = p
+	var gun := PeopleModels.gear("gear_machinegun", 1.25)
+	gun.position = at + Vector3(0, 0.6, -0.3)            # на мешках, сошками вперёд
+	gun.rotation.y = 0.06                                 # модель уже длиной вдоль −Z (дулом вперёд) — к полю
+	_world.add_child(gun)
+	p.node.position = at + Vector3(0.05, 0, 0.55)         # вплотную за пулемётом: руки должны дотянуться
+	p.node.rotation.y = 0.0
+	_arm_pose(p, 0.75, 0.22)                              # руки вперёд-вниз, на приклад и рукоять
+
+
+func _sniper_pose(man: Node3D) -> void:
+	var p: Dictionary = {}
+	for n in man.find_children("*", "Node3D", true, false):
+		if String(n.name) in ["arm_l", "arm_r"]:
+			p[String(n.name)] = n
+	_arm_pose(p, 2.05, 0.45)                              # обе руки к лицу
+	var bino := PeopleModels.gear("gear_binoculars", 0.2)
+	bino.position = Vector3(0, 1.6, -0.24)                # у глаз
+	bino.rotation.y = PI
+	man.add_child(bino)
+	var rifle := PeopleModels.gear("gear_rifle", 1.1)     # винтовка за спиной наискось
+	rifle.position = Vector3(0, 1.2, 0.17)                # спина — это +Z (лицо модели смотрит в −Z)
+	rifle.rotation = Vector3(0, PI * 0.5, 0)              # длиной поперёк спины (вдоль X)…
+	rifle.rotate(Vector3(0, 0, 1), 0.8)                   # …и наискось: от правого плеча к левому бедру
+	man.add_child(rifle)
 
 
 # ИЗМЕНЕНО 24.12, 08:20: фигура — готовая модель человека (PeopleModels) вместо брусков; смотрит в −Z после поворота yaw.

@@ -16,6 +16,14 @@ static var sfx: Node = null
 
 
 # ИЗМЕНЕНО (новая функция): проиграть звук из любого места: Effects.play_sound("cannon")
+const Maps = preload("res://scripts/td/maps.gd")   # ИЗМЕНЕНО 28.12.2026, 19:00: высота пола (floor_y)
+# ИЗМЕНЕНО 28.12.2026, 19:00 (мигание эффектов): ПОРЯДОК РИСОВАНИЯ ПРОЗРАЧНОГО. У пятен на земле (кровь, воронки,
+#   копоть, грязь) render_priority = 4, у дыма, вспышек, огня было 0 — значит пятно рисовалось ПОСЛЕ дыма и закрашивало его
+#   (прозрачное не пишет глубину, поэтому «кто позже, тот сверху»). Дым над пятном пропадал, рядом — был виден.
+#   Все эффекты теперь с приоритетом 10 — всегда поверх пятен.
+const FX_PRIORITY := 10
+
+
 static func play_sound(sound_name: String) -> void:
 	if is_instance_valid(sfx):
 		sfx.play(sound_name)
@@ -162,6 +170,7 @@ static func explosion(world: Node3D, pos: Vector3, radius: float) -> void:
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.albedo_color = Color(1.0, 0.6, 0.15, 0.8)
+	material.render_priority = FX_PRIORITY
 	ball.material_override = material
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(ball)
@@ -185,7 +194,7 @@ static func fire_patch(world: Node3D, pos: Vector3, dps: float, radius: float = 
 	fire.duration = duration
 	fire.world = world
 	world.add_child(fire)
-	fire.global_position = Vector3(pos.x, 0.05, pos.z)
+	fire.global_position = Vector3(pos.x, Maps.floor_y(pos) + 0.05, pos.z)   # ИЗМЕНЕНО 28.12.2026, 19:00: на дороге огонь лежал под асфальтом
 	return fire
 
 
@@ -197,7 +206,7 @@ static func fire_patch(world: Node3D, pos: Vector3, dps: float, radius: float = 
 # сплэша и тает, (3) клубы пыли — мягкие полупрозрачные шары, (4) комья земли.
 # Кольцо показывает игроку ТОЧНЫЙ радиус, в котором враги получили урон.
 static func splash(world: Node3D, pos: Vector3, radius: float) -> void:
-	var ground := Vector3(pos.x, 0.06, pos.z)
+	var ground := Vector3(pos.x, Maps.floor_y(pos) + 0.06, pos.z)   # ИЗМЕНЕНО 28.12.2026, 19:00: над асфальтом, а не под ним
 	# 1. Вспышка
 	var flash := MeshInstance3D.new()
 	var ball := SphereMesh.new()
@@ -287,10 +296,27 @@ static func _puff_material() -> StandardMaterial3D:
 		_puff_mat.vertex_color_use_as_albedo = true   # цвет и прозрачность — из color_ramp частицы
 		_puff_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 		_puff_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		_puff_mat.render_priority = FX_PRIORITY
 		if ResourceLoader.exists("res://assets/textures/fx/fx_smoke.png"):
 			_puff_mat.albedo_texture = load("res://assets/textures/fx/fx_smoke.png")
 			_puff_mat.albedo_color = Color(2.2, 2.2, 2.2)   # картинка серая — осветляем до белого пара
 	return _puff_mat
+
+
+# ИЗМЕНЕНО 28.12.2026, 20:40 (Никита: «пороховые газы — у одних через ствол, у других сбоку; через ствол красивее»).
+# ПОРОХОВЫЕ ГАЗЫ ИЗ СТВОЛА: клуб серого дыма вылетает ВПЕРЁД по стволу, расширяется и тает, часть поднимается вверх.
+#   strength 0…1 — насколько мощный выстрел: пушка 1, дробовик 0.8, зенитка 0.35. Порох даёт СЕРЫЙ дым (не белый пар).
+#   Два слоя: быстрый узкий «выхлоп» прямо из дула и медленное облако чуть дальше — так видно, что газ вылетел из ствола.
+static func muzzle_gas(world: Node3D, muzzle: Vector3, forward: Vector3, strength: float = 1.0, color: Color = Color(0.72, 0.7, 0.68)) -> void:
+	var f := forward.normalized()
+	puff(world, muzzle, f + Vector3.UP * 0.1, color, roundi(4 + 6 * strength), 0.12 + 0.14 * strength, 0.45 + 0.3 * strength)
+	puff(world, muzzle + f * (0.4 + 0.5 * strength), f * 0.4 + Vector3.UP * 0.6, color.darkened(0.1), roundi(2 + 4 * strength), 0.2 + 0.2 * strength, 0.9 + 0.5 * strength)
+
+
+# ПОРОХОВЫЕ ГАЗЫ СБОКУ (газоотвод): два маленьких клуба влево и вправо от точки p (у пулемёта).
+static func side_gas(world: Node3D, p: Vector3, side: Vector3, strength: float = 0.4) -> void:
+	for s in [-1.0, 1.0]:
+		puff(world, p + side * s * 0.25, side * s + Vector3.UP * 0.25, Color(0.74, 0.72, 0.7), roundi(2 + 3 * strength), 0.08 + 0.1 * strength, 0.5)
 
 
 # ВСПЫШКА У СТВОЛА: яркий шарик на долю секунды
@@ -319,6 +345,7 @@ static func _glow_material(color: Color) -> StandardMaterial3D:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = color
+	mat.render_priority = FX_PRIORITY
 	return mat
 
 
@@ -398,6 +425,59 @@ static func drop_bomb(world: Node3D, from: Vector3, land: Vector3, tower, damage
 
 # ИЗМЕНЕНО 25.12, 19:30: КИСЛОТНЫЙ ПУЗЫРЬ — картинка, которая всегда повёрнута к камере (billboard).
 #   size — высота в метрах. pixel_size = метров на один пиксель картинки.
+# КИСЛОТНЫЙ ПЛЕВОК (ИЗМЕНЕНО 29.12.2026, новые функции; см. shot.gd → acid). Вытянутая струя слизи летит дугой к цели;
+#   в 30 % случаев — мимо (шлёпается рядом). Возвращает снаряд — чтобы задать источник урона, если нужно.
+static func acid_spit(world: Node3D, from: Vector3, target: Node3D, damage: float) -> Node3D:
+	var s = ShotScript.new()
+	s.acid = true
+	s.tracer = true
+	s.tracer_length = 1.3
+	s.radius = 0.13
+	s.color = Color(0.55, 0.95, 0.15)
+	s.speed = 8.0
+	s.arc_factor = 0.18
+	s.damage = damage
+	s.world = world
+	if randf() < 0.3:                                    # мимо: в точку рядом с целью
+		s.target = null
+		s.miss = true
+		s.target_point = target.global_position + Vector3(randf_range(-1.5, 1.5), 0.1, randf_range(-1.0, 1.0))
+	else:
+		s.target = target
+	world.add_child(s)
+	s.global_position = from
+	return s
+
+
+# Одна капля: маленький зелёный шарик падает вниз и тает за 0.4 с. Материал общий на все капли.
+static var _drop_mat: StandardMaterial3D
+static var _drop_mesh: SphereMesh
+static func acid_drop(world: Node3D, pos: Vector3, color: Color) -> void:
+	if _drop_mat == null:
+		_drop_mat = StandardMaterial3D.new()
+		_drop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_drop_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_drop_mat.albedo_color = Color(color, 0.7)
+		_drop_mat.render_priority = 6
+		_drop_mesh = SphereMesh.new()
+		_drop_mesh.radius = 0.05
+		_drop_mesh.height = 0.1
+		_drop_mesh.radial_segments = 6
+		_drop_mesh.rings = 3
+	var d := MeshInstance3D.new()
+	d.mesh = _drop_mesh
+	d.material_override = _drop_mat
+	d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(d)
+	d.global_position = pos + Vector3(randf_range(-0.06, 0.06), -0.05, randf_range(-0.06, 0.06))
+	d.scale = Vector3(1, 1.6, 1)                          # вытянутая капля
+	var tw := d.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(d, "global_position:y", pos.y - 1.2, 0.4).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(d, "scale", Vector3(0.3, 0.5, 0.3), 0.4)
+	tw.chain().tween_callback(d.queue_free)
+
+
 static func acid_sac(size: float) -> Sprite3D:
 	var s := Sprite3D.new()
 	s.texture = load("res://assets/textures/fx/harpy_drop.png")
@@ -417,8 +497,9 @@ static func acid_splash(world: Node3D, pos: Vector3) -> void:
 	s.pixel_size = 1.7 / s.texture.get_width()
 	s.axis = Vector3.AXIS_Y
 	s.shaded = false
+	s.render_priority = 6                             # ИЗМЕНЕНО 28.12.2026, 19:00: поверх пятен (4), под дымом (10)
 	world.add_child(s)
-	s.global_position = pos
+	s.global_position = Vector3(pos.x, maxf(pos.y, Maps.floor_y(pos) + 0.07), pos.z)   # ИЗМЕНЕНО 28.12.2026, 19:00: не под асфальтом
 	s.rotation.y = randf() * TAU
 	s.scale = Vector3.ONE * 0.3
 	var tw := s.create_tween()

@@ -55,9 +55,9 @@ const KIND_TARGET := {
 # ИЗМЕНЕНО: прокачка глобальная → карта действует на ВСЕ башни этого типа
 # ИЗМЕНЕНО: пушечные башни качаются по одной («One …»), тесла-пара — вместе («Both …»)
 const TARGET_NAMES := {
-	"cannon": "One Artillery Cannon", "tesla": "Both Tesla Towers", "mortar": "One Shotgun",
+	"cannon": "One Artillery Cannon", "tesla": "One Tesla Tower", "mortar": "One Shotgun",
 	"flamer": "One Flamethrower", "gatling": "One Gatling Gun",
-	"flak": "One Flak Cannon", "gauss": "One Steam Gauss", "castle": "Fortress",
+	"flak": "One Flak Cannon", "gauss": "One Gauss Cannon", "castle": "Fortress",
 	"bonus": "Instant bonus", "build": "Build a tower",
 }
 
@@ -146,6 +146,14 @@ const CARDS := {
 		"desc": "A third of the field: a spread of 8 pellets. Only one per castle.",
 		"why": "Last line of defense against crowds at the wall.",
 	},
+	# ИЗМЕНЕНО 27.12.2026 (Никита: «Тесла почему-то не включена, я не видел, что её можно ставить»): карточки постройки
+	#   Теслы не было вовсе (её улучшения были, а саму башню поставить было нельзя). Тесла не тратит патронов.
+	"build_tesla": {
+		"name": "Build: Tesla Tower", "target": "build", "rarity": "build", "stack": true,
+		"build": HeroScript.Kind.TESLA,
+		"desc": "BUILD_TESLA_DESC",
+		"why": "BUILD_TESLA_WHY",
+	},
 	"build_flamer": {
 		"name": "Build: Flamethrower", "target": "build", "rarity": "build", "stack": true,
 		"build": HeroScript.Kind.FLAMER,
@@ -181,7 +189,7 @@ const CARDS := {
 		"why": "The answer to harpies.",
 	},
 	"build_gauss": {
-		"name": "Build: Steam Gauss", "target": "build", "rarity": "build", "stack": true,
+		"name": "Build: Gauss Cannon", "target": "build", "rarity": "build", "stack": true,
 		"build": HeroScript.Kind.GAUSS,
 		"desc": "Sniper: one bolt every 4 sec for 150 damage, whole field. Always targets the toughest enemy.",
 		"why": "Golems and cyclopes fall fast.",
@@ -355,7 +363,7 @@ const CARDS := {
 	# ---------------- ИЗМЕНЕНО: БОНУСНЫЕ (разовые, на любом уровне) ----------------
 	"repair": {
 		"name": "Repair Crew", "target": "bonus", "rarity": "bonus", "stack": true,
-		"desc": "Instantly restores 300 wall HP.",
+		"desc": "Instantly restores %d wall HP.",   # ИЗМЕНЕНО 29.12.2026: сколько — решает repair_amount (100–300)
 		"why": "Saves you in a tight spot.",
 	},
 	"overdrive": {
@@ -452,7 +460,12 @@ static func build_spots(kind: int, gun_slots: Array) -> Array:
 # (30 / 60 / 10). Если в этой колоде пусто — берём из улучшений, потом из бонусов.
 # ИЗМЕНЕНО: force_build = true — в тройке ГАРАНТИРОВАННО будет карта установки (если она возможна).
 # Нужно в начале игры: с одной главной пушкой без второй башни долго не продержаться.
+# ИЗМЕНЕНО 29.12.2026 (Никита: «ремонт стены — рандомно от 100 до 300»): при каждой раздаче карт бросаем, сколько
+#   починит «Ремонтная бригада» в ЭТОМ наборе (шаг 10). Число пишется на карте, и ровно столько чинит выбор.
+static var repair_amount := 300
+
 static func draw_offer(towers: Array, castle_taken: Array, gun_slots: Array = [], count: int = 3, force_build: bool = false) -> Array:
+	repair_amount = randi_range(10, 30) * 10
 	var decks := {"upgrade": [], "build": []}
 	for id in CARDS.keys():
 		if not is_available(id, towers, castle_taken, gun_slots):

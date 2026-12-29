@@ -34,10 +34,25 @@ const LOOT := {"H": [0.18, 0.4, 0.04, 0.0], "B": [0.12, 0.4, 0.04, 0.03], "L": [
 	"D": [0.12, 0.5, 0.06, 0.03], "+": [0.0, 0.0, 1.0, 0.0], "C": [0.25, 0.35, 0.06, 0.03], "$": [0.45, 0.25, 0.0, 0.3]}
 
 # ОФОРМЛЕНИЕ ЭТАПОВ (ИЗМЕНЕНО 26.12.2026, 17:00): кирпичный цех → химический → литейный. [пол, оттенок, стены, оттенок, цвет полос, свет]
-const THEMES := [
-	["t3_concrete_slabs", Color(0.72, 0.7, 0.67), "houses/wall_brick_grey", Color(0.7, 0.64, 0.6), Color(1.0, 0.75, 0.15)],
-	["tex_op_concrete", Color(0.55, 0.66, 0.55), "tex_op_corrugated", Color(0.5, 0.66, 0.56), Color(0.4, 1.0, 0.3)],
-	["tex_metal_rust", Color(0.6, 0.5, 0.46), "houses/wall_brick_red", Color(0.7, 0.5, 0.45), Color(1.0, 0.35, 0.1)],
+# ИЗМЕНЕНО 26.12.2026, 19:10 (задание 8, часть A): пол и стены каждого этапа — рисунки ChatGPT (assets/textures/raid/).
+#   [пол, его оттенок, стена, её оттенок, цвет светящихся полос]. Дальняя стена берёт вариант «_2» — с трубами и щитками.
+const SheetProp = preload("res://scripts/raid/sheet_prop.gd")
+# мебель для обыска → модель по листу ChatGPT (задание 8, часть C)
+const SHEET_LOOT := {"H": "shelf_metal", "B": "bookshelf", "L": "locker", "T": "toolbox", "D": "desk", "+": "medcabinet", "C": "crate_loot", "$": "safe"}
+# ИЗМЕНЕНО 28.12.2026: реалистичные пол и стены (как было) — при Style.TOY = false
+const REAL_THEMES := [
+	["raid/floor_factory", Color(0.72, 0.7, 0.68), "raid/wall_factory", Color(0.85, 0.82, 0.8), Color(1.0, 0.75, 0.15)],
+	["raid/floor_chemical", Color(0.55, 0.62, 0.56), "raid/wall_chemical", Color(0.8, 0.86, 0.82), Color(0.4, 1.0, 0.3)],
+	["raid/floor_foundry", Color(0.85, 0.8, 0.78), "raid/wall_foundry", Color(0.85, 0.78, 0.74), Color(1.0, 0.35, 0.1)],
+]
+static var THEMES: Array = TOY_THEMES if Style.TOY else REAL_THEMES
+
+# ИЗМЕНЕНО 28.12.2026 (задание 14D): пол и стены вылазки — игрушечные текстуры ChatGPT (toy_*), по этапам:
+#   цех — бетонный пол и кирпич, химический — плитка и металл, литейный — доски и кирпич. Цвет — почти как нарисовано.
+const TOY_THEMES := [
+	["raid/toy_floor_concrete", Color(0.62, 0.6, 0.58), "raid/toy_wall_brick", Color(0.95, 0.95, 0.95), Color(1.0, 0.75, 0.15)],
+	["raid/toy_floor_tiles", Color(0.66, 0.72, 0.68), "raid/toy_wall_metal", Color(0.9, 0.95, 0.92), Color(0.4, 1.0, 0.3)],
+	["raid/toy_floor_wood", Color(0.72, 0.66, 0.6), "raid/toy_wall_brick", Color(0.92, 0.84, 0.8), Color(1.0, 0.35, 0.1)],
 ]
 
 
@@ -68,6 +83,7 @@ static func generate(stage: int) -> Array:
 		if not _all_connected(g):
 			continue
 		_put_loot(g, randi_range(2, 4))
+		_put_loot_middle(g, randi_range(1, 2))
 		return g.map(func(line): return "".join(line))
 	return BOSS
 
@@ -96,6 +112,40 @@ static func _put_loot(g: Array, n: int) -> void:
 			g[p.y][p.x] = "."
 
 
+# ДОБЫЧА В СЕРЕДИНЕ КОМНАТЫ (ИЗМЕНЕНО 27.12.2026, 01:30 — План 4, п.11). Раньше шкафы стояли только у стен.
+#   Теперь 1–2 ящика из середины («#» или «S») становятся ящиками с добычей «C» — роешься прямо на завалах.
+#   Иногда вместо этого в свободной клетке посреди комнаты ставим стол «D». Ящик к которому не подойти, не берём:
+#   нужна свободная клетка рядом (сверху/снизу/слева/справа).
+static func _put_loot_middle(g: Array, n: int) -> void:
+	var crates: Array = []
+	var free: Array = []
+	for r in range(3, ROWS - 3):
+		for c in range(2, COLS - 2):
+			var near_free := false
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if g[r + d.y][c + d.x] == ".":
+					near_free = true
+			if g[r][c] in ["#", "S"] and near_free:
+				crates.append(Vector2i(c, r))
+			elif g[r][c] == "." and absi(c - COLS / 2) > 1:
+				free.append(Vector2i(c, r))
+	crates.shuffle()
+	free.shuffle()
+	for p in crates:
+		if n <= 0:
+			return
+		g[p.y][p.x] = "C"                                 # ящик и так был препятствием — проходы не меняются
+		n -= 1
+	for p in free:                                        # ящиков не хватило — ставим стол
+		if n <= 0:
+			return
+		g[p.y][p.x] = "D"
+		if _all_connected(g):
+			n -= 1
+		else:
+			g[p.y][p.x] = "."
+
+
 # Все ли свободные клетки соединены? «Заливаем» комнату от входа (внизу посередине) и сравниваем, сколько залилось.
 static func _all_connected(g: Array) -> bool:
 	var free := 0
@@ -115,6 +165,11 @@ static func _all_connected(g: Array) -> bool:
 
 
 var stage := 0
+# ИЗМЕНЕНО 26.12.2026, 22:40 (План 3, склад): ширина больше не постоянная. Обычная комната — 17 клеток, склад — 44.
+#   Её узнаём из самой карты (длина строки) в build(). Константа COLS осталась для генератора маленьких комнат.
+var theme_override: Array = []     # склад задаёт свой пол и стены (тот же формат, что в THEMES)
+var cols := COLS
+var half_x := HALF_X
 var rows := 15
 var _solid := {}                    # Vector2i(столбец, ряд) → буква препятствия; ряд 0 — у входа, внизу
 var _barrels := {}                  # клетка бочки → её узел
@@ -132,9 +187,12 @@ var station: Node3D                 # медпост, если это комна
 # ===============================================================
 func build(layout: Array) -> void:
 	rows = layout.size()
-	var th: Array = THEMES[stage % THEMES.size()]
+	cols = layout[0].length()
+	half_x = cols / 2.0
+	var th: Array = theme_override if not theme_override.is_empty() else THEMES[stage % THEMES.size()]
 	var floor_m := Maps._tex(th[0], 3.0, th[1])
 	var wall_m := Maps._tex(th[2], 2.5, th[3])
+	var far_m := Maps._tex(th[2] + "_2", 2.5, th[3]) if ResourceLoader.exists("res://assets/textures/%s_2.png" % th[2]) else wall_m
 	var crate_m := Maps._tex("gpt_wood_planks", 1.2, Color(2.6, 2.1, 1.5))
 	var plank_m := Maps._tex("gpt_wood_planks", 0.8, Color(1.5, 1.15, 0.8))
 	var case_m := Maps._tex("tex_op_olive", 1.0, Color(1.3, 1.4, 1.1))
@@ -144,15 +202,15 @@ func build(layout: Array) -> void:
 	var solid := Node3D.new()                              # всё неподвижное — в один узел, потом склеим
 	add_child(solid)
 	var z_far := -float(rows)
-	Maps._box(solid, Vector3(COLS + 1.0, 0.2, rows + 1.5), Vector3(0, -0.1, z_far / 2.0), floor_m)
+	Maps._box(solid, Vector3(cols + 1.0, 0.2, rows + 1.5), Vector3(0, -0.1, z_far / 2.0), floor_m)
 	# стены: боковые, дальняя (с проёмом под дверь) и низкая ближняя — высокая закрыла бы героя от камеры
 	for s in [-1.0, 1.0]:
-		Maps._box(solid, Vector3(1.0, 2.6, rows + 2.0), Vector3(s * (HALF_X + 0.5), 1.3, z_far / 2.0), wall_m)
-		Maps._box(solid, Vector3(HALF_X - DOOR_HALF + 1.0, 2.6, 1.0), Vector3(s * (HALF_X + DOOR_HALF + 1.0) / 2.0, 1.3, z_far - 0.5), wall_m)
-		Maps._box(solid, Vector3(0.12, 0.12, rows - 1.0), Vector3(s * (HALF_X - 0.02), 2.0, z_far / 2.0), stripe_m)   # светящаяся полоса
-	Maps._box(solid, Vector3(COLS + 2.0, 0.7, 0.6), Vector3(0, 0.35, 0.3), wall_m)
+		Maps._box(solid, Vector3(1.0, 2.6, rows + 2.0), Vector3(s * (half_x + 0.5), 1.3, z_far / 2.0), wall_m)
+		Maps._box(solid, Vector3(half_x - DOOR_HALF + 1.0, 2.6, 1.0), Vector3(s * (half_x + DOOR_HALF + 1.0) / 2.0, 1.3, z_far - 0.5), far_m)
+		Maps._box(solid, Vector3(0.12, 0.12, rows - 1.0), Vector3(s * (half_x - 0.02), 2.0, z_far / 2.0), stripe_m)   # светящаяся полоса
+	Maps._box(solid, Vector3(cols + 2.0, 0.7, 0.6), Vector3(0, 0.35, 0.3), wall_m)
 	for r in rows:
-		for c in COLS:
+		for c in cols:
 			var ch: String = layout[rows - 1 - r][c]       # строки текста идут сверху вниз, а ряды — снизу вверх
 			if ch == ".":
 				continue
@@ -160,6 +218,27 @@ func build(layout: Array) -> void:
 			_solid[cell] = ch
 			var p := cell_pos(cell)
 			match ch:
+				"#" when SheetProp.has("crate_wood"):   # ИЗМЕНЕНО 26.12.2026, 20:20: ящик по листу ChatGPT; высота — та же, что для перелезания
+					var hh := 0.95 + 0.25 * ((c * 7 + r * 3) % 3)
+					var crate := SheetProp.box("crate_wood", Vector3(0.92, hh, 0.92))
+					crate.position = p
+					crate.rotation.y = 0.09 * ((c * 5 + r) % 3 - 1)
+					add_child(crate)
+				"S" when SheetProp.has("crate_metal"):
+					var box1 := SheetProp.box("crate_metal", Vector3(0.96, 0.6, 0.7))
+					box1.position = p
+					box1.rotation.y = 0.04
+					add_child(box1)
+					var box2 := SheetProp.box("crate_metal", Vector3(0.9, 0.55, 0.66))
+					box2.position = p + Vector3(0.03, 0.6, 0.02)
+					box2.rotation.y = -0.12
+					add_child(box2)
+				"M" when SheetProp.has("lathe"):         # станок: токарный или пресс, по очереди
+					var mid: String = "lathe" if (c + r) % 2 == 0 else "press"
+					var msz: Vector3 = SheetProp.size_for(mid, 0.98, 1.9)
+					var mach := SheetProp.box(mid, msz)
+					mach.position = p
+					add_child(mach)
 				"#":                                     # деревянный ящик: коробка + планки по краям и крест-накрест
 					var h := 0.95 + 0.25 * ((c * 7 + r * 3) % 3)
 					var yaw := 0.09 * ((c * 5 + r) % 3 - 1)
@@ -178,6 +257,18 @@ func build(layout: Array) -> void:
 					Maps._box(solid, Vector3(1.02, 0.18, 0.5), p + Vector3(0, 1.75, 0.1), dark_m)
 					Maps._box(solid, Vector3(0.28, 0.28, 0.12), p + Vector3(0.22, 1.25, 0.4), dark_m)
 					Maps._box(solid, Vector3(0.12, 0.12, 0.05), p + Vector3(0.22, 1.27, 0.47), stripe_m)
+				"W":                                     # ИЗМЕНЕНО 26.12.2026, 22:40 (склад): внутренняя стена — высокая, через неё не видно и не перелезть
+					Maps._box(solid, Vector3(1.0, 2.6, 1.0), p + Vector3(0, 1.3, 0), wall_m)
+				"R":                                     # стеллаж склада: стойки, три полки, на них коробки. Высокий — закрывает обзор
+					Maps._box(solid, Vector3(1.0, 0.1, 0.9), p + Vector3(0, 0.15, 0), dark_m)
+					for k in 3:                          # полки — только две балки спереди и сзади: сверху видно коробки, а не «крышу»
+						for bz in [-0.42, 0.42]:
+							Maps._box(solid, Vector3(1.0, 0.07, 0.07), p + Vector3(0, 0.75 + k * 0.7, bz), stripe_m if k == 2 else steel_m)
+						if (c * 3 + r * 5 + k) % 4 != 0:
+							Maps._box(solid, Vector3(0.72, 0.5, 0.62), p + Vector3(((c + k) % 3 - 1) * 0.1, 0.3 + k * 0.7, 0), crate_m, 0.15 * ((c + r + k) % 3 - 1))
+					for sx in [-0.46, 0.46]:
+						for sz in [-0.4, 0.4]:
+							Maps._box(solid, Vector3(0.07, 2.4, 0.07), p + Vector3(sx, 1.2, sz), stripe_m if k_stripe(c, r) else dark_m)
 				"H", "B", "L", "T", "D", "+", "C", "$":
 					loot[cell] = _furniture(ch, p, c, [steel_m, dark_m, crate_m, plank_m, case_m])
 				"b", "a":
@@ -199,6 +290,11 @@ func _build_door(z: float, color: Color) -> void:
 	var glow := _glow(Color(1.0, 0.12, 0.05) if is_boss else color, 1.6)
 	var black := StandardMaterial3D.new()
 	black.albedo_color = Color(0.05, 0.05, 0.055)
+	# ИЗМЕНЕНО 26.12.2026, 19:10 (задание 8, часть A): есть рисунок двери этапа — створки берут его, детали из брусков не нужны.
+	var art_path := "res://assets/textures/raid/door_%s.png" % ("boss" if is_boss else ["factory", "chemical", "foundry"][stage % 3])
+	if Style.TOY and not is_boss and ResourceLoader.exists("res://assets/textures/raid/toy_door.png"):
+		art_path = "res://assets/textures/raid/toy_door.png"    # ИЗМЕНЕНО 28.12.2026: игрушечная дверь ChatGPT (задание 14D)
+	var art: Texture2D = load(art_path) if ResourceLoader.exists(art_path) else null
 	for s in [-1.0, 1.0]:                                  # рама: столбы и балка
 		Maps._box(self, Vector3(0.36, 2.9, 0.5), Vector3(s * (DOOR_HALF + 0.18), 1.45, z - 0.2), dark)
 		Maps._box(self, Vector3(0.08, 2.3, 0.06), Vector3(s * (DOOR_HALF + 0.18), 1.3, z + 0.08), glow)
@@ -207,7 +303,25 @@ func _build_door(z: float, color: Color) -> void:
 		var leaf := Node3D.new()                             # створка: все детали внутри, поэтому едут вместе
 		leaf.position = Vector3(s * DOOR_HALF / 2.0, 0, z - 0.35)
 		add_child(leaf)
-		Maps._box(leaf, Vector3(DOOR_HALF, 2.55, 0.2), Vector3(0, 1.27, 0), leaf_m)
+		Maps._box(leaf, Vector3(DOOR_HALF, 2.55, 0.2), Vector3(0, 1.27, 0), dark if art else leaf_m)
+		if art:
+			# Рисунок двери ChatGPT: левой створке — левая половина картинки, правой — правая (uv1_offset).
+			var face := MeshInstance3D.new()
+			var q := QuadMesh.new()
+			q.size = Vector2(DOOR_HALF, 2.55)
+			face.mesh = q
+			var fm := StandardMaterial3D.new()
+			fm.albedo_texture = art
+			fm.uv1_scale = Vector3(0.5, 1, 1)
+			fm.uv1_offset = Vector3(0.0 if s < 0 else 0.5, 0, 0)
+			fm.roughness = 0.9
+			face.material_override = fm
+			face.position = Vector3(0, 1.27, 0.105)
+			leaf.add_child(face)
+			if is_boss:                                      # красная лампа над дверью босса светится и на рисунке
+				Maps._box(leaf, Vector3(0.18, 0.1, 0.05), Vector3(-s * (DOOR_HALF / 2.0 - 0.1), 2.45, 0.12), glow)
+			_doors.append(leaf)
+			continue
 		for y in [0.25, 1.25, 2.3]:                          # рёбра жёсткости
 			Maps._box(leaf, Vector3(DOOR_HALF, 0.12, 0.28), Vector3(0, y, 0), dark)
 		Maps._box(leaf, Vector3(0.1, 2.5, 0.3), Vector3(-s * (DOOR_HALF / 2.0 - 0.05), 1.27, 0), dark)
@@ -236,6 +350,20 @@ func _build_door(z: float, color: Color) -> void:
 			for y in [0.6, 0.9, 1.6, 1.9]:
 				Maps._box(leaf, Vector3(DOOR_HALF * 0.7, 0.07, 0.05), Vector3(0, y, 0.12), glow)
 		_doors.append(leaf)
+	# рама ChatGPT поверх столбов: середина прозрачная, створки видно сквозь неё
+	if art and ResourceLoader.exists("res://assets/textures/raid/door_frame.png"):
+		var frame := MeshInstance3D.new()
+		var fq := QuadMesh.new()
+		fq.size = Vector2(DOOR_HALF * 2.0 + 0.75, 3.1)
+		frame.mesh = fq
+		var frm := StandardMaterial3D.new()
+		frm.albedo_texture = load("res://assets/textures/raid/door_frame.png")
+		frm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		frm.alpha_scissor_threshold = 0.5
+		frm.roughness = 0.9
+		frame.material_override = frm
+		frame.position = Vector3(0, 1.5, z + 0.02)
+		add_child(frame)
 	_lamp = _glow(Color(1.0, 0.15, 0.1), 3.0)
 	Maps._box(self, Vector3(1.6, 0.18, 0.18), Vector3(0, 2.75, z + 0.1), _lamp)
 
@@ -245,8 +373,20 @@ func _build_door(z: float, color: Color) -> void:
 func _furniture(kind: String, p: Vector3, col: int, mats: Array) -> Dictionary:
 	var root := Node3D.new()
 	root.position = p
-	root.rotation.y = PI / 2.0 if col == 0 else (-PI / 2.0 if col == COLS - 1 else 0.0)
+	root.rotation.y = PI / 2.0 if col == 0 else (-PI / 2.0 if col == cols - 1 else 0.0)
 	add_child(root)
+	# ИЗМЕНЕНО 26.12.2026, 20:20: есть модель по листу ChatGPT (sheet_prop.gd) — ставим её вместо брусков.
+	#   lid — сама модель: после обыска у неё включается «открытый» вид (SheetProp.open).
+	var sid: String = SHEET_LOOT.get(kind, "")
+	if sid != "" and SheetProp.has(sid):
+		var sz: Vector3 = SheetProp.size_for(sid, 0.98, 2.1)
+		var mod := SheetProp.box(sid, sz)
+		mod.position.z = 0.48 - sz.z / 2.0 if col in [0, cols - 1] or kind in ["H", "B", "L", "+", "D"] else 0.0   # шкафы — к стене
+		root.add_child(mod)
+		var lamp2 := Maps._box(root, Vector3(0.2, 0.2, 0.2), Vector3(0, sz.y + 0.35, 0), _glow(Color(1.0, 0.82, 0.25), 2.2))
+		lamp2.rotation = Vector3(0.7, 0.8, 0)
+		lamp2.create_tween().set_loops().tween_property(lamp2, "rotation:y", TAU, 2.0).as_relative()
+		return {"kind": kind, "lamp": lamp2, "lid": mod, "done": false, "sheet": true}
 	var steel: Material = mats[0]
 	var dark: Material = mats[1]
 	var wood: Material = mats[3]
@@ -352,11 +492,17 @@ func search(c: Vector2i, luck: float) -> String:
 	l.done = true
 	l.lamp.queue_free()
 	var tw := create_tween()
-	match l.kind:
-		"L", "+", "$": tw.tween_property(l.lid, "rotation:y", -1.9, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		"C": tw.tween_property(l.lid, "rotation:x", -1.8, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		"T", "D": tw.tween_property(l.lid, "position:z", 0.25, 0.3)
-		_: tw.tween_callback(l.lid.queue_free)
+	if l.get("sheet", false):                               # модель по листу: показываем «открытый» рисунок и чуть встряхиваем
+		SheetProp.open(l.lid)
+		var base_y: float = l.lid.position.y
+		tw.tween_property(l.lid, "position:y", base_y + 0.06, 0.08)
+		tw.tween_property(l.lid, "position:y", base_y, 0.12)
+	else:
+		match l.kind:
+			"L", "+", "$": tw.tween_property(l.lid, "rotation:y", -1.9, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			"C": tw.tween_property(l.lid, "rotation:x", -1.8, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			"T", "D": tw.tween_property(l.lid, "position:z", 0.25, 0.3)
+			_: tw.tween_callback(l.lid.queue_free)
 	var ch: Array = LOOT[l.kind]
 	var roll := randf()
 	for k in 4:
@@ -375,6 +521,15 @@ func build_station() -> void:
 	var white := Maps._mat(Color(0.9, 0.9, 0.87), 0.6)
 	var steel := Maps._tex("tex_op_corrugated", 1.2, Color(0.95, 1.0, 1.05))
 	var red := _glow(Color(1.0, 0.12, 0.1), 1.6)
+	# ИЗМЕНЕНО 26.12.2026, 19:10 (задание 8): круг лечения на полу вокруг медпоста — видно, куда встать
+	if ResourceLoader.exists("res://assets/textures/raid/heal_floor.png"):
+		var ring := Sprite3D.new()
+		ring.texture = load("res://assets/textures/raid/heal_floor.png")
+		ring.pixel_size = 4.2 / ring.texture.get_width()
+		ring.axis = Vector3.AXIS_Y
+		ring.shaded = false
+		ring.position = Vector3(0, 0.025, 1.2)
+		station.add_child(ring)
 	Maps._box(station, Vector3(1.5, 0.8, 0.8), Vector3(0, 0.4, 0), white)
 	Maps._box(station, Vector3(1.6, 0.08, 0.9), Vector3(0, 0.84, 0), steel)
 	Maps._box(station, Vector3(1.0, 1.0, 0.12), Vector3(0, 1.7, -0.25), white)
@@ -408,6 +563,14 @@ func _glow(color: Color, energy: float) -> StandardMaterial3D:
 
 # БОЧКА: железная, с рёбрами, крышкой и светящимся пояском. Красная — топливо, зелёная — кислота (с потёками у дна).
 func _barrel(p: Vector3, acid: bool) -> Node3D:
+	var bid := "barrel_acid" if acid else "barrel_fuel"
+	if SheetProp.has(bid):                                  # ИЗМЕНЕНО 26.12.2026, 20:20: бочка по листу ChatGPT
+		var br := Node3D.new()
+		br.add_child(SheetProp.barrel(bid, 0.38, 1.05))
+		br.position = p
+		br.rotation = Vector3(randf_range(-0.04, 0.04), randf() * TAU, randf_range(-0.04, 0.04))
+		add_child(br)
+		return br
 	var root := Node3D.new()
 	var color := Color(1.0, 1.7, 0.4) if acid else Color(2.1, 0.42, 0.25)
 	var body := Maps._tex("tex_metal_rust", 0.9, color)
@@ -430,16 +593,21 @@ func _barrel(p: Vector3, acid: bool) -> Node3D:
 	return root
 
 
+# через одну стойку — светящаяся (видно ряды стеллажей в темноте склада)
+func k_stripe(c: int, r: int) -> bool:
+	return (c + r) % 5 == 0
+
+
 # ОБСТАНОВКА, которая не мешает ходить: трубы и вентили вдоль стен, лампы-полосы, балки под потолком у дальней стены.
 func _scenery(solid: Node3D, steel: Material, dark: Material, stripe: Material) -> void:
 	for s in [-1.0, 1.0]:
 		var y := randf_range(1.3, 1.9)
-		Maps._box(solid, Vector3(0.14, 0.14, rows - 1.0), Vector3(s * (HALF_X - 0.06), y, -rows / 2.0), steel)
-		Maps._box(solid, Vector3(0.1, 0.1, rows - 1.0), Vector3(s * (HALF_X - 0.05), y - 0.3, -rows / 2.0), dark)
+		Maps._box(solid, Vector3(0.14, 0.14, rows - 1.0), Vector3(s * (half_x - 0.06), y, -rows / 2.0), steel)
+		Maps._box(solid, Vector3(0.1, 0.1, rows - 1.0), Vector3(s * (half_x - 0.05), y - 0.3, -rows / 2.0), dark)
 		for k in 5:
 			var z := -randf_range(1.5, rows - 1.5)
-			Maps._box(solid, Vector3(0.24, 1.0, 0.6), Vector3(s * (HALF_X + 0.02), 0.9, z), dark)               # электрощиток
-			Maps._box(solid, Vector3(0.06, 0.1, 0.1), Vector3(s * (HALF_X - 0.13), 1.2, z), stripe)
+			Maps._box(solid, Vector3(0.24, 1.0, 0.6), Vector3(s * (half_x + 0.02), 0.9, z), dark)               # электрощиток
+			Maps._box(solid, Vector3(0.06, 0.1, 0.1), Vector3(s * (half_x - 0.13), 1.2, z), stripe)
 	for x in [-6.0, -3.0, 3.0, 6.0]:
 		Maps._box(solid, Vector3(0.5, 2.6, 0.3), Vector3(x, 1.3, -rows + 0.02), dark)                        # колонны у дальней стены
 
@@ -449,7 +617,7 @@ func open_door() -> void:
 	opened = true
 	_lamp.albedo_color = Color(0.2, 1.0, 0.3)
 	_lamp.emission = Color(0.2, 1.0, 0.3)
-	Effects.play_sound("door")
+	Effects.play_sound("gate_heavy")   # ИЗМЕНЕНО 26.12.2026, 19:20: тяжёлые ворота цеха (задание 8, часть E)
 	for i in 2:
 		var s := -1.0 if i == 0 else 1.0
 		_doors[i].create_tween().tween_property(_doors[i], "position:x", s * (DOOR_HALF * 1.5 + 0.1), 0.7).set_trans(Tween.TRANS_SINE)
@@ -459,16 +627,16 @@ func open_door() -> void:
 # «ГДЕ ЧТО СТОИТ»
 # ===============================================================
 func cell_pos(c: Vector2i) -> Vector3:
-	return Vector3(c.x - HALF_X + 0.5, 0, -c.y - 0.5)
+	return Vector3(c.x - half_x + 0.5, 0, -c.y - 0.5)
 
 
 func cell_of(p: Vector3) -> Vector2i:
-	return Vector2i(floori(p.x + HALF_X), floori(-p.z))
+	return Vector2i(floori(p.x + half_x), floori(-p.z))
 
 
 # Стена или препятствие? (для пуль)
 func blocked(p: Vector3) -> bool:
-	if absf(p.x) > HALF_X or p.z > 0.0 or p.z < -rows:
+	if absf(p.x) > half_x or p.z > 0.0 or p.z < -rows:
 		return not (opened and p.z < -rows and absf(p.x) < DOOR_HALF)
 	return _solid.has(cell_of(p))
 
@@ -491,7 +659,7 @@ func push_out(p: Vector3, r: float) -> Vector3:
 			var away := d / len if len > 0.001 else Vector2(p.x - q.x, p.z - q.z).normalized()
 			p.x = near.x + away.x * r
 			p.z = near.y + away.y * r
-	p.x = clampf(p.x, -HALF_X + r, HALF_X - r)
+	p.x = clampf(p.x, -half_x + r, half_x - r)
 	var far := -rows + r
 	if opened and absf(p.x) < DOOR_HALF - r * 0.5:
 		far = -rows - 1.0                                   # в проёме открытой двери можно пройти дальше
@@ -521,7 +689,7 @@ func fits(a: Vector3, b: Vector3) -> bool:
 #   Считаем один раз на всех (4 раза в секунду), а не каждому свой путь — на телефоне это важно.
 # ===============================================================
 func update_paths(hero: Vector3) -> void:
-	var start := cell_of(hero).clamp(Vector2i.ZERO, Vector2i(COLS - 1, rows - 1))
+	var start := cell_of(hero).clamp(Vector2i.ZERO, Vector2i(cols - 1, rows - 1))
 	_dist = {start: 0}
 	var queue: Array = [start]
 	var i := 0
@@ -530,10 +698,27 @@ func update_paths(hero: Vector3) -> void:
 		i += 1
 		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			var n: Vector2i = c + d
-			if n.x < 0 or n.y < 0 or n.x >= COLS or n.y >= rows or _solid.has(n) or _dist.has(n):
+			if n.x < 0 or n.y < 0 or n.x >= cols or n.y >= rows or _solid.has(n) or _dist.has(n):
 				continue
 			_dist[n] = _dist[c] + 1
 			queue.append(n)
+
+
+# ПЕРЕЛЕЗАНИЕ В ВЫЛАЗКЕ (ИЗМЕНЕНО 26.12.2026, 19:50; Никита: «и в бою, и в вылазке»).
+#   Высота верха предмета в клетке, на который можно запрыгнуть: деревянный ящик, стальной ящик, бочка. −1 — нельзя (станок, шкаф, стена).
+func climb_height(cell: Vector2i) -> float:
+	match _solid.get(cell, ""):
+		"#": return 0.95 + 0.25 * ((cell.x * 7 + cell.y * 3) % 3)   # та же формула, что и при постройке ящика
+		"S": return 1.2
+		"b", "a": return 0.9 if _barrels.has(cell) else -1.0
+	return -1.0
+
+
+# Сколько шагов от клетки до героя (999 — не дойти). Считает update_paths.
+func path_len(cell: Vector2i) -> int:
+	if cell.x < 0 or cell.y < 0 or cell.x >= cols or cell.y >= rows or _solid.has(cell):
+		return 999
+	return _dist.get(cell, 999)
 
 
 func step_to_hero(from: Vector3, hero: Vector3) -> Vector3:
@@ -554,7 +739,7 @@ func step_to_hero(from: Vector3, hero: Vector3) -> Vector3:
 func free_spots(away_from: Vector3, min_d: float) -> Array:
 	var out: Array = []
 	for r in rows:
-		for c in COLS:
+		for c in cols:
 			var cell := Vector2i(c, r)
 			if not _solid.has(cell) and cell_pos(cell).distance_to(away_from) >= min_d:
 				out.append(cell_pos(cell))

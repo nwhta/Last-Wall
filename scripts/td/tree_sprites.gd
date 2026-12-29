@@ -88,6 +88,11 @@ static var _bark: StandardMaterial3D
 
 # scatter(parent, items): items = [[Vector3 позиция у земли, "вид"], …]. Высота каждого — случайная из KINDS.
 static func scatter(parent: Node3D, items: Array, rng: RandomNumberGenerator) -> void:
+	# ИЗМЕНЕНО 28.12.2026, 22:55 (задание 20): есть настоящие модели деревьев — ставим их (model_scatter.gd), картинки не нужны
+	const ModelScatter = preload("res://scripts/td/model_scatter.gd")
+	if ModelScatter.available():
+		ModelScatter.scatter(parent, items, rng)
+		return
 	var by_kind := {}
 	for it in items:
 		if not KINDS.has(it[1]):

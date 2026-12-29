@@ -51,6 +51,13 @@ func _begin(what: String) -> void:
 	_stage_us = now
 
 
+# ПОСТРОЙКА БАЗЫ ПО ШАГАМ (ИЗМЕНЕНО 29.12.2026): castle.gd сообщает, какая доля постройки готова (0…1) —
+#   полоска загрузки едет от 65 % до 80 % вместе с настоящей постройкой, а не стоит на месте.
+func build_part(frac: float) -> void:
+	if _screen and is_instance_valid(_screen):
+		_screen.real = maxf(_screen.real, lerpf(0.65, 0.8, clampf(frac, 0.0, 1.0)))
+
+
 # Сколько секунд идёт текущий этап (для подписи на экране загрузки).
 func stage_seconds() -> float:
 	return (Time.get_ticks_usec() - _stage_us) / 1000000.0

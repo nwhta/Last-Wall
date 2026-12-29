@@ -14,7 +14,7 @@ var _t := 0.0
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(66, 66)
+	custom_minimum_size = Vector2(66, 66) if Style.TOY else Vector2(78, 78)   # ИЗМЕНЕНО 28.12.2026: манометр чуть крупнее — видна шкала
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
@@ -33,7 +33,35 @@ func _gui_input(e: InputEvent) -> void:
 		accept_event()
 
 
+# ИЗМЕНЕНО 28.12.2026, 22:20 (задание 17): в реалистичном стиле — стальной манометр icon_threat_badge (шкала зелёный→красный
+#   нарисована на картинке), а стрелку и проценты рисует код. Угол стрелки: шкала идёт дугой по верху циферблата —
+#   от 200° (слева) через 270° (верх) до 340° (справа); в экранных координатах ось Y смотрит вниз, поэтому 270° — это верх.
+#   Стрелка чуть дрожит (как у настоящего манометра под давлением), сильнее — когда угроза высокая.
+const BADGE := preload("res://assets/ui/icons/icon_threat_badge.png")
+
+func _draw_badge() -> void:
+	var c := size / 2.0
+	var r := minf(size.x, size.y) / 2.0
+	draw_texture_rect(BADGE, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false)
+	var k := clampf(_shown / 100.0, 0.0, 1.0)
+	var shake := sin(_t * 23.0) * 0.015 * (0.3 + k)
+	var ang := deg_to_rad(lerpf(200.0, 340.0, k)) + shake
+	var tip := c + Vector2.from_angle(ang) * r * 0.58
+	draw_line(c, tip, Color(0.85, 0.12, 0.08), maxf(2.0, r * 0.07), true)
+	draw_circle(c, r * 0.1, Color(0.12, 0.12, 0.13))
+	draw_circle(c, r * 0.05, Color(0.6, 0.6, 0.62))
+	var font := get_theme_default_font()
+	var txt := "%d%%" % roundi(_shown)
+	var fs := maxi(12, roundi(r * 0.34))
+	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string_outline(font, Vector2(c.x - tw / 2.0, c.y + r * 0.55), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color.BLACK)
+	draw_string(font, Vector2(c.x - tw / 2.0, c.y + r * 0.55), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.9, 0.7))
+
+
 func _draw() -> void:
+	if not Style.TOY:
+		_draw_badge()
+		return
 	var c := size / 2.0
 	var r := minf(size.x, size.y) / 2.0 - 4.0
 	draw_circle(c, r + 3.0, Color(0.42, 0.33, 0.18))            # латунный ободок

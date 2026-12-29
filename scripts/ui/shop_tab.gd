@@ -75,7 +75,7 @@ static func _item_card(hub: Node, it: Dictionary, daily: int) -> Button:
 		b.add_child(Cards._line(_t("SOLD"), 24, Color(0.7, 0.75, 0.8), 230))
 		b.disabled = true
 		return b
-	var enough: bool = Profile.resources.gold >= it.price
+	var enough: bool = Profile.resources.metal >= it.price
 	# цена: крышка + число, по центру внизу карточки
 	var price := HBoxContainer.new()
 	price.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -85,7 +85,7 @@ static func _item_card(hub: Node, it: Dictionary, daily: int) -> Button:
 	price.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	price.offset_top = -60
 	price.offset_bottom = -18
-	price.add_child(UISkin.icon(UISkin.RES_ICONS.gold, 34))
+	price.add_child(UISkin.icon(UISkin.RES_ICONS.metal, 34))
 	price.add_child(GameMenu._label(str(it.price), 27, Color.WHITE if enough else Color(1.0, 0.4, 0.35)))
 	if it.has("sale"):                                             # красная звезда «−30 %» в углу
 		var star := Cards._picture("shop/sale", Vector2(132, -6), Vector2(78, 78))

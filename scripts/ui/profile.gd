@@ -30,11 +30,18 @@ const CASTLE_LEVEL := 1                    # на каком глобально�
 # Ключ "steam" в словаре resources оставлен, чтобы старые сохранения читались без ошибок.
 # ИЗМЕНЕНО 22.12, 08:20 (решение Никиты): ПАРА как ресурса больше нет. 4 основных ресурса:
 # монеты, дерево, КАМЕНЬ (новый — делает Мастерская стен), металл.
-const RESOURCES := ["gold", "wood", "stone", "metal"]
+# ИЗМЕНЕНО 27.12.2026, 16:10 (Никита: «3 ресурса — еда, патроны, топливо»). Ключи в сохранении оставлены старые
+#   (по ним записаны сохранения игроков), а СМЫСЛ поменялся:
+#     "wood"  → ЕДА      (делает Ферма; тратится на Казарму и героев)
+#     "stone" → ПАТРОНЫ  (делает Оружейный цех; тратится на турели; комбо в бою даёт патроны)
+#     "metal" → ТОПЛИВО  (делают Генераторы; тратится на постройку зданий и вылазки)
+#   Крышки ("gold") убраны: всё, что стоило крышки, теперь стоит топливо (см. _no_gold), а накопленные
+#   крышки при загрузке один раз переводятся в топливо.
+const RESOURCES := ["wood", "stone", "metal"]
 const MAX_BUILDING_LEVEL := 3                # ИЗМЕНЕНО 23.12, 23:40 (Никита: «пока 3 уровня»): было 5. Бонусы за уровень увеличены ×1.7, чтобы максимум остался прежним
 const COST_GROWTH := 1.7                   # каждый следующий уровень здания дороже в 1.7 раза
 const STORAGE_HOURS := 24.0                # ИЗМЕНЕНО: склад здания вмещает 24 часа работы
-const RES_NAMES := {"gold": "Coins", "wood": "Wood", "stone": "Stone", "metal": "Metal", "steam": "Steam"}   # ИЗМЕНЕНО: ключи перевода
+const RES_NAMES := {"gold": "Coins", "wood": "Wood", "stone": "Stone", "metal": "Metal", "steam": "Steam"}   # Wood/Stone/Metal теперь переводятся как Еда/Патроны/Топливо (translations/strings.csv)   # ИЗМЕНЕНО: ключи перевода
 
 # ИЗМЕНЕНО 25.12, 23:30 (План 1; Никита утвердил таблицу): ЗДАНИЙ 8 ВМЕСТО 14.
 #   Было 14 зданий, почти каждое — с одним маленьким бонусом: игрок не помнил, что за что отвечает.
@@ -60,13 +67,20 @@ const BUILDINGS := {
 		"cost": {"gold": 140, "wood": 30, "stone": 40, "metal": 80}, "produce": {}},
 	# СКЛАД (был склад металлолома) + бетонный завод: металлолом, бетон и окно запасов
 	"sawmill": {"name": "Storehouse", "desc": "STOREHOUSE_DESC",
-		"cost": {"gold": 90, "wood": 30, "metal": 10}, "produce": {"wood": 20, "stone": 17}},
+		"cost": {"gold": 90, "wood": 30, "metal": 10}, "produce": {}},   # ИЗМЕНЕНО 27.12.2026: Склад больше ничего не делает — только хранит (больше уровень — больше запас)
 	# РАДИОВЫШКА + прожектор + вертолётная площадка: открывает вкладку «Вылазки»
 	"radio": {"name": "Radio Tower", "desc": "RADIO_DESC",
 		"cost": {"gold": 220, "metal": 145, "stone": 105}, "produce": {}},
 	# ТОРГОВЕЦ: крышки, открывает вкладку «Магазин»
 	"market": {"name": "Market", "desc": "Trades and brings coins every hour.",
-		"cost": {"gold": 30, "wood": 40}, "produce": {"gold": 33}},
+		"cost": {"gold": 30, "wood": 40}, "produce": {"metal": 8, "wood": 8}},   # ИЗМЕНЕНО 27.12.2026: торговец меняет понемногу топливо и еду (было: крышки)
+	# ИЗМЕНЕНО 27.12.2026, 16:10 (Никита: «новые здания под ресурсы»): ФЕРМА — еда, снаружи левой стены.
+	#   Если в бою стену прорвали (поражение), зомби топчут поля: пропадает 30 % еды, накопленной на ферме.
+	"farm": {"name": "Farm", "desc": "FARM_DESC",
+		"cost": {"gold": 60, "metal": 20}, "produce": {"wood": 24}},
+	# ОРУЖЕЙНЫЙ ЦЕХ — патроны (у правой стены).
+	"gunworks": {"name": "Gunworks", "desc": "GUNWORKS_DESC",
+		"cost": {"gold": 80, "wood": 30, "metal": 30}, "produce": {"stone": 1000}},   # ИЗМЕНЕНО 28.12.2026 (Никита: «цех со станками и людьми — 1000 патронов в час, как в реале»): было 60
 }
 
 const HQ := "boiler"                       # id штаба
@@ -94,7 +108,8 @@ const PARTS := ["chip", "motor", "battery", "weapon", "antenna"]
 # ИЗМЕНЕНО 26.12.2026, 13:40 (Никита: «подписать каждую деталь, определить цель; первый уровень — за то, что есть, продвинутые —
 #   за детали из вылазок»). PART_FOR — какие детали нужны зданию. Построить (уровень 1) можно без них. Дальше — нужны.
 const PART_FOR := {"boiler": ["motor", "battery"], "power": ["battery"], "lab": ["chip"], "workshop": ["motor"],
-	"armory": ["weapon"], "sawmill": ["motor"], "radio": ["antenna", "chip"], "market": ["antenna"]}
+	"armory": ["weapon"], "sawmill": ["motor"], "radio": ["antenna", "chip"], "market": ["antenna"],
+	"farm": ["motor"], "gunworks": ["weapon"]}   # ИЗМЕНЕНО 27.12.2026: детали для новых зданий
 const PART_COUNT := [0, 2, 4, 7, 11, 16]      # сколько каждой детали: индекс = нынешний уровень здания
 
 # Сколько деталей стоит следующий уровень здания: {"chip": 2, …}. Для постройки с нуля — пусто.
@@ -138,6 +153,8 @@ var last_rewards := {}                     # награды последнего
 var stats := {"runs": 0, "maps_cleared": 0, "best_wave": 0, "total_waves": 0}
 var storage := {}                          # ИЗМЕНЕНО: склады зданий: id → {ресурс: float} (дробное — копится плавно)
 var last_tick := 0.0
+var first_play := 0.0                      # ИЗМЕНЕНО 28.12.2026: когда игрок впервые запустил игру (unix-время) — для «новичка»
+const NEWBIE_DAYS := 3.0                   # первые 3 дня поражения не топчут ферму
 var castle_seed := 0
 # ИЗМЕНЕНО 24.12, 05:00 (Никита: «угроза — дополнительный бар, от неё зависит число волн в следующем бою»):
 var threat := 30.0                         # угроза 0…100 %
@@ -148,6 +165,10 @@ var nickname := ""                         # ИЗМЕНЕНО (23:49): имя и
 
 func _ready() -> void:
 	_load()
+	# ИЗМЕНЕНО 28.12.2026: дата первого запуска. Новое сохранение — «сейчас». Старое сохранение (игра уже была,
+	#   last_tick есть) — считаем, что игрок не новичок: правило «3 дня ферму не топчут» его не касается.
+	if first_play <= 0.0:
+		first_play = Time.get_unix_time_from_system() - (NEWBIE_DAYS + 1.0) * 86400.0 if last_tick > 0.0 else Time.get_unix_time_from_system()
 	_update_base()   # ИЗМЕНЕНО 25.12, 23:30: старое сохранение → новые 8 зданий
 	_first_hero()    # ИЗМЕНЕНО 26.12, 00:30: Казарма уже стоит → Сарж на базе
 	# ИЗМЕНЕНО 24.12, 01:25: и при самом первом запуске (сохранения ещё нет) — база открыта, если уровень позволяет
@@ -167,24 +188,43 @@ func xp_to_next() -> int:
 # waves_cleared — сколько волн отбито; won — пройдена ли карта целиком.
 # Возвращает словарь наград — его показывает экран итогов в бою.
 # ===============================================================
-func finish_run(waves_cleared: int, won: bool, kills: int = 0, wall_intact: bool = false) -> Dictionary:
+# ИЗМЕНЕНО 27.12.2026: star_mult — множитель за звёзды (1★ ×1, 2★ ×1.3, 3★ ×1.6) на опыт и ресурсы;
+#   combo_gold — крышки за серии убийств (добавляются сверху, на опыт не влияют).
+func finish_run(waves_cleared: int, won: bool, kills: int = 0, wall_intact: bool = false, star_mult: float = 1.0, combo_gold: int = 0) -> Dictionary:
 	var threat_before := threat
 	threat_after_battle(won, kills, wall_intact)   # ИЗМЕНЕНО 24.12, 05:00: угроза после боя
 	# ИЗМЕНЕНО 24.12, 05:00: награда растёт с угрозой — бой при высокой угрозе выгоднее (до ×1.5)
-	var bonus := (1.5 if won else 1.0) * (1.0 + threat_before / 200.0)
+	var bonus := (1.5 if won else 1.0) * (1.0 + threat_before / 200.0) * star_mult
 	var gained := {
-		"xp": roundi((waves_cleared * 10 + (50 if won else 0)) * (1.0 + threat_before / 200.0)),
-		"gold": roundi(waves_cleared * 8 * bonus),
-		"wood": roundi(waves_cleared * 4 * bonus),
-		"metal": roundi(waves_cleared * 3 * bonus),
-		"stone": roundi(waves_cleared * 3 * bonus),   # ИЗМЕНЕНО 08:20
+		"xp": roundi((waves_cleared * 10 + (50 if won else 0)) * (1.0 + threat_before / 200.0) * star_mult),
+		# ИЗМЕНЕНО 27.12.2026: за бой — еда, патроны, топливо (крышек больше нет: их доля ушла в топливо)
+		"wood": roundi(waves_cleared * 5 * bonus),
+		"metal": roundi(waves_cleared * 11 * bonus),   # ИЗМЕНЕНО 27.12.2026, 17:10 (Никита утвердил): 11 топлива за волну (было 9)
+		"stone": roundi(waves_cleared * 4 * bonus),
 		"steam": 0,
 	}
 	# ИЗМЕНЕНО (22:14): здания больше НЕ платят за забег — они копят по часам (см. tick()).
 	# Ключ "produced" оставлен пустым, чтобы экран итогов в game.gd не сломался.
 	var produced := {"gold": 0, "wood": 0, "stone": 0, "metal": 0, "steam": 0}
+	gained["stone"] += combo_gold          # ИЗМЕНЕНО 27.12.2026: серии убийств дают ПАТРОНЫ
+	gained["gold"] = 0
 	for res in RESOURCES:
 		resources[res] += gained[res]
+	# ИЗМЕНЕНО 27.12.2026, 16:30 (Никита: «еда не должна пропадать — иначе её соберут перед боем и обойдут правило;
+	#   пусть потоптали землю и еде нужно дополнительное время расти»).
+	#   ЛОГИКА: собранную еду не трогаем. Зато ферма ПЕРЕСТАЁТ РАСТИТЬ на FARM_TRAMPLE_MIN минут.
+	#   Обойти нельзя: собрал ты еду до боя или нет — простой всё равно наступит.
+	#   Несколько поражений подряд складываются, но не больше FARM_TRAMPLE_MAX минут (чтобы не было «мёртвой» фермы на сутки).
+	# ИЗМЕНЕНО 28.12.2026 (Никита: «в первые 3 дня ферму не топтать»): новичок учится — поражения ферму не трогают
+	var newbie := Time.get_unix_time_from_system() - first_play < NEWBIE_DAYS * 86400.0
+	if not won and building_level("farm") > 0 and not newbie:
+		tick()                                         # сначала досчитываем рост ДО поражения — он честно заработан
+		var now := Time.get_unix_time_from_system()
+		var start := maxf(now, farm_trampled_until)    # если поле уже потоптано — время прибавляется к остатку
+		# ИЗМЕНЕНО 27.12.2026, 17:10 (Никита: «рандом от 45 минут до часа»): каждый раз — случайно 45…60 мин
+		var minutes := randi_range(int(FARM_TRAMPLE_MIN), int(FARM_TRAMPLE_MIN_TOP))
+		farm_trampled_until = minf(start + minutes * 60.0, now + FARM_TRAMPLE_MAX * 60.0)
+		gained["farm_lost"] = minutes
 	# ИЗМЕНЕНО 26.12, 00:30: ЖЕТОНЫ за бой — одному случайному герою: 1 + 1 за каждые 3 волны, победа +3. Только когда есть Казарма.
 	if building_level("armory") > 0 and waves_cleared > 0:
 		var hero := Survivors.random_id()
@@ -218,8 +258,28 @@ func finish_run(waves_cleared: int, won: bool, kills: int = 0, wall_intact: bool
 # ===============================================================
 # ЗДАНИЯ
 # ===============================================================
+# ИЗМЕНЕНО 28.12.2026 (Никита: «для новичков: пока не построен цех — турели стреляют без патронов»):
+#   true — Оружейного цеха ещё нет, патроны не тратятся (запас не уменьшается, «нет патронов» не бывает).
+func ammo_free() -> bool:
+	return building_level("gunworks") <= 0
+
+
+# Настоящий уровень здания: 0 — не построено. По нему считаются цены, доход, патроны, бой.
 func building_level(id: String) -> int:
 	return buildings.get(id, 0)
+
+
+# ИЗМЕНЕНО 29.12.2026 23:25: ПЕРЕМЫЧКА «показать все здания» теперь только про ВИД базы.
+#   Раньше она стояла внутри building_level(), а эту функцию спрашивает и покупка улучшения:
+#   buildings[id] = building_level(id) + 1 → для непостроенного здания в сохранение писалось сразу 2.
+#   Теперь функции две: building_level — правда для расчётов, view_level — что нарисовать на базе.
+#   Перед выпуском — false.
+const TEST_ALL_BUILT := true
+
+func view_level(id: String) -> int:
+	if TEST_ALL_BUILT and BUILDINGS.has(id):
+		return maxi(building_level(id), 1)
+	return building_level(id)
 
 
 # ИЗМЕНЕНО 25.12, 23:30: ПОТОЛОК УРОВНЯ. Правило одно: здание не может быть выше Штаба.
@@ -254,6 +314,7 @@ func _update_base() -> void:
 				refund[res] = refund.get(res, 0) + int(storage[id][res])
 			storage.erase(id)
 			changed = true
+	refund = _no_gold(refund)            # ИЗМЕНЕНО 27.12.2026: возврат крышками → топливом
 	for res in refund:
 		resources[res] = resources.get(res, 0) + refund[res]
 	# ИЗМЕНЕНО 26.12.2026, 13:40 (Никита: «штаб строим сами»): новая игра начинается БЕЗ Штаба (top = 0), его строят первым.
@@ -319,7 +380,7 @@ func hero_block(id: String) -> String:
 		return "NEED_BARRACKS"
 	if tokens.get(id, 0) < hero_tokens_need(id):
 		return "NEED_TOKENS"
-	if resources.gold < hero_price(id):
+	if resources.wood < hero_price(id):          # ИЗМЕНЕНО 27.12.2026: герои — за ЕДУ
 		return "NEED_CAPS"
 	return ""
 
@@ -331,7 +392,7 @@ func upgrade_hero(id: String) -> bool:
 	var need := hero_tokens_need(id)          # сначала запомнить цену: после смены уровня она станет другой
 	var price := hero_price(id)
 	tokens[id] -= need
-	resources.gold -= price
+	resources.wood -= price
 	heroes[id] = hero_level(id) + 1
 	if heroes[id] == 1 and squad.size() < squad_size():
 		squad.append(id)
@@ -364,12 +425,22 @@ func use_booster(id: String) -> bool:
 
 
 # Цена СЛЕДУЮЩЕГО уровня: цена 1-го уровня × 1.7^(текущий уровень)
+# ИЗМЕНЕНО 27.12.2026: крышек больше нет — их часть цены прибавляется к топливу (_no_gold).
 func upgrade_cost(id: String) -> Dictionary:
 	var level := building_level(id)
 	var cost := {}
 	for res in BUILDINGS[id].cost:
 		cost[res] = roundi(BUILDINGS[id].cost[res] * pow(COST_GROWTH, level))
-	return cost
+	return _no_gold(cost)
+
+
+# Словарь цены/награды без крышек: «gold» складывается в «metal» (топливо). Пример: {gold 60, metal 30} → {metal 90}
+static func _no_gold(d: Dictionary) -> Dictionary:
+	var out := d.duplicate()
+	if out.has("gold"):
+		out["metal"] = int(out.get("metal", 0)) + int(out["gold"])
+		out.erase("gold")
+	return out
 
 
 func can_afford(cost: Dictionary) -> bool:
@@ -393,6 +464,9 @@ func upgrade_building(id: String) -> bool:
 		parts[part] = int(parts[part]) - need[part]
 	tick()   # ИЗМЕНЕНО: досчитать по СТАРОМУ уровню до этой секунды, дальше пойдёт новая ставка
 	buildings[id] = building_level(id) + 1
+	# ИЗМЕНЕНО 28.12.2026: построили Оружейный цех — извещаем: с этого момента турели тратят патроны
+	if id == "gunworks" and buildings[id] == 1:
+		events.append({"icon": "res_ammo", "text": tr("AMMO_NOW_SPENT")})
 	_first_hero()    # ИЗМЕНЕНО 26.12, 00:30: построили Казарму → пришёл Сарж
 	_save()
 	return true
@@ -424,11 +498,16 @@ func tick() -> void:
 	_threat_tick(hours, now)   # ИЗМЕНЕНО 24.12, 05:00: угроза растёт со временем
 	if not castle_unlocked:
 		return
+	_events_tick(now)          # ИЗМЕНЕНО 27.12.2026: случайные события базы (урожай, торговец)
+	# ИЗМЕНЕНО 27.12.2026, 16:30: у потоптанной фермы из прошедшего времени вычитаем часы простоя.
+	#   Отрезок [прошлый подсчёт … сейчас] пересекаем с отрезком [… farm_trampled_until]: пересечение — это простой.
+	var farm_hours := maxf(0.0, hours - maxf(0.0, minf(now, farm_trampled_until) - (now - hours * 3600.0)) / 3600.0)
 	for id in buildings:
 		for res in BUILDINGS[id].produce:
 			var box: Dictionary = storage.get(id, {})
+			var h := farm_hours * harvest_mult() if id == "farm" else hours   # ИЗМЕНЕНО 27.12.2026: × урожай года
 			# ИЗМЕНЕНО (23:25): без давления здания работают медленнее (× efficiency(): 0.25…1.0)
-			var amount: float = box.get(res, 0.0) + rate_per_hour(id, res) * hours * efficiency()
+			var amount: float = box.get(res, 0.0) + rate_per_hour(id, res) * h * efficiency()
 			box[res] = minf(amount, storage_cap(id, res))   # склад не переполняется
 			storage[id] = box
 
@@ -557,8 +636,9 @@ func radio_rerolls() -> int:                   # Радиовышка: +1 пер
 	return building_level("radio")
 
 
-func hospital_heal() -> float:                 # Казарма (ИЗМЕНЕНО 25.12, 23:30: был Медпункт): доля HP стены, которая чинится после волны
-	return 0.05 * building_level("armory")
+# ИЗМЕНЕНО 29.12.2026 (Никита: «стену не медпункт лечит — её чинят; починка — у Мастерской»): было в Казарме, теперь в Мастерской
+func hospital_heal() -> float:                 # починка после волны — убрана 29.12.2026 (Мастерская чинит понемногу всё время, gate.gd)
+	return 0.0
 
 
 func armory_towers() -> int:                   # Казарма: сколько турелей построено в начале боя
@@ -610,14 +690,34 @@ func _save() -> void:
 	cfg.set_value("profile", "threat", threat)          # ИЗМЕНЕНО 24.12, 05:00
 	cfg.set_value("profile", "last_recon", last_recon)
 	cfg.set_value("profile", "seen_enemies", seen_enemies)   # ИЗМЕНЕНО 25.12, 02:35
-	for key in ["heroes", "tokens", "squad", "boosters", "shop_day", "shop_bought", "parts"]:   # ИЗМЕНЕНО 26.12, 00:30: герои и магазин
+	for key in ["heroes", "tokens", "squad", "boosters", "shop_day", "shop_bought", "parts", "farm_trampled_until", "harvest", "harvest_until", "trader_offer", "trader_leave", "trader_next", "unloads", "bonus_day", "bonus_today", "first_play"]:   # ИЗМЕНЕНО 27.12.2026: + простой фермы   # ИЗМЕНЕНО 26.12, 00:30: герои и магазин
 		cfg.set_value("profile", key, get(key))
-	cfg.save(SAVE_PATH)
+	# ИЗМЕНЕНО 29.12.2026 23:25: БЕЗОПАСНАЯ ЗАПИСЬ в три шага. Раньше писали прямо поверх старого файла: выключился
+	#   телефон посреди записи — и прогресса нет.
+	#   1) пишем в черновик .tmp; 2) прежнее сохранение становится запасным .bak; 3) черновик становится основным.
+	#   На любом шаге на диске есть хотя бы один целый файл.
+	if cfg.save(SAVE_PATH + ".tmp") != OK:
+		return                                         # не записалось (нет места) — старое сохранение не трогаем
+	if FileAccess.file_exists(SAVE_PATH) and _readable(SAVE_PATH):
+		DirAccess.rename_absolute(SAVE_PATH, SAVE_PATH + ".bak")
+	DirAccess.rename_absolute(SAVE_PATH + ".tmp", SAVE_PATH)
+
+
+# Файл сохранения целый? (открывается и в нём есть раздел profile)
+func _readable(path: String) -> bool:
+	var c := ConfigFile.new()
+	return c.load(path) == OK and c.has_section("profile")
 
 
 func _load() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) != OK:
+	# ИЗМЕНЕНО 23:25: основной файл испорчен или пропал — берём дописанный черновик, потом запасной
+	var from := ""
+	for path in [SAVE_PATH, SAVE_PATH + ".tmp", SAVE_PATH + ".bak"]:
+		if FileAccess.file_exists(path) and _readable(path):
+			from = path
+			break
+	if from == "" or cfg.load(from) != OK:
 		return
 	global_level = cfg.get_value("profile", "global_level", 1)
 	global_xp = cfg.get_value("profile", "global_xp", 0)
@@ -627,6 +727,10 @@ func _load() -> void:
 	for res in RESOURCES:                  # ИЗМЕНЕНО 08:25: у старых сохранений нет «камня» — добавляем 0
 		if not resources.has(res):
 			resources[res] = 0
+	# ИЗМЕНЕНО 27.12.2026: крышек больше нет — накопленные переводим в топливо (один раз: потом gold = 0)
+	if int(resources.get("gold", 0)) > 0:
+		resources["metal"] = int(resources.get("metal", 0)) + int(resources["gold"])
+		resources["gold"] = 0
 	buildings = cfg.get_value("profile", "buildings", {})
 	for id in buildings.keys():                # ИЗМЕНЕНО 23.12, 23:40: уровней теперь 3 — старые сохранения (4–5) срезаем до 3
 		buildings[id] = mini(int(buildings[id]), MAX_BUILDING_LEVEL)
@@ -646,7 +750,7 @@ func _load() -> void:
 	last_recon = cfg.get_value("profile", "last_recon", 0.0)
 	seen_enemies = cfg.get_value("profile", "seen_enemies", [])   # ИЗМЕНЕНО 25.12, 02:35
 	# ИЗМЕНЕНО 26.12, 00:30: get/set по имени — одна строка на все новые поля; в старом сохранении их нет → остаётся начальное значение
-	for key in ["heroes", "tokens", "squad", "boosters", "shop_day", "shop_bought", "parts"]:
+	for key in ["heroes", "tokens", "squad", "boosters", "shop_day", "shop_bought", "parts", "farm_trampled_until", "harvest", "harvest_until", "trader_offer", "trader_leave", "trader_next", "unloads", "bonus_day", "bonus_today", "first_play"]:   # ИЗМЕНЕНО 27.12.2026: + простой фермы
 		set(key, cfg.get_value("profile", key, get(key)))
 
 
@@ -699,7 +803,163 @@ func dev_skip_hours(hours: float) -> void:
 # ВЕРТОЛЁТНАЯ ПЛОЩАДКА раз в сутки сама летает на разведку: −8 % за уровень.
 # ===============================================================
 const THREAT_WAVES := [[20.0, 6], [40.0, 8], [60.0, 10], [80.0, 12], [101.0, 14]]
-const SORTIE_COST := {"gold": 60, "metal": 40}       # крышки и топливо
+# ===============================================================
+# ИЗМЕНЕНО 27.12.2026, 18:10 (Никита утвердил все 5 пунктов, «но не слишком OP»): СЛУЧАЙНЫЕ СОБЫТИЯ БАЗЫ.
+#   1) УРОЖАЙ — раз в 3 часа бросаем: хороший (+25 %, шанс 20 %), обычный (65 %), плохой (−20 %, 15 %).
+#   2) ТОРГОВЕЦ — раз в 4–6 часов приезжает на 40 минут с ОДНИМ случайным обменом; купить можно один раз.
+#   3) НАХОДКИ — в 10 % смен работники фермы приносят 5–15 случайного ресурса (редко — деталь).
+#   4) ЯЩИК С ВЕРТОЛЁТА — каждая 5-я разгрузка оставляет золотой ящик: нажми — +10…20 топлива.
+#   5) ПОТОЛОК: все подарки (находки + ящики) за сутки — не больше BONUS_DAY_CAP. Это ~10 % обычного дневного дохода,
+#      поэтому случайность приятна, но игру не ломает.
+#   events — очередь объявлений: хаб раз в секунду забирает первое и показывает плашкой вверху экрана.
+# ===============================================================
+const HARVEST_HOURS := 3.0
+const HARVEST := {"good": 1.25, "normal": 1.0, "bad": 0.8}
+const TRADER_STAY_MIN := 40.0
+const BONUS_DAY_CAP := 120             # единиц ресурса подарками за сутки (находки + ящики)
+# обмены торговца: отдаёшь give — получаешь take («get» нельзя: у словаря есть такой метод). Чуть выгоднее обычного (~+10 %), но не «золотая жила»
+const TRADER_OFFERS := [
+	{"give": {"metal": 40}, "take": {"wood": 50}},
+	{"give": {"wood": 60}, "take": {"metal": 45}},
+	{"give": {"stone": 90}, "take": {"metal": 40}},
+	{"give": {"metal": 45}, "take": {"stone": 100}},
+	{"give": {"stone": 70}, "take": {"part": 1}},
+	{"give": {"wood": 80}, "take": {"part": 1}},
+]
+var harvest := "normal"
+var harvest_until := 0.0
+var trader_offer := {}                 # пусто — торговца нет
+var trader_leave := 0.0
+var trader_next := 0.0
+var unloads := 0                       # сколько было разгрузок вертолёта (каждая 5-я — с золотым ящиком)
+var bonus_day := ""                    # за какой день считаем подарки
+var bonus_today := 0
+var events: Array = []                 # [{"icon": имя картинки, "text": текст}] — для плашки в хабе
+
+
+func harvest_mult() -> float:
+	return HARVEST.get(harvest, 1.0)
+
+
+func _events_tick(now: float) -> void:
+	if now >= harvest_until:                                        # новый «сезон» урожая
+		var roll := randf()
+		harvest = "good" if roll < 0.2 else ("bad" if roll > 0.85 else "normal")
+		harvest_until = now + HARVEST_HOURS * 3600.0
+		if building_level("farm") > 0 and harvest != "normal":
+			events.append({"icon": "icon_harvest_" + harvest, "text": tr("HARVEST_" + harvest.to_upper())})
+	if trader_offer.is_empty():
+		if trader_next <= 0.0:
+			trader_next = now + randf_range(4.0, 6.0) * 3600.0     # первый приезд — не сразу
+		elif now >= trader_next:
+			trader_offer = TRADER_OFFERS[randi() % TRADER_OFFERS.size()].duplicate(true)
+			trader_leave = now + TRADER_STAY_MIN * 60.0
+			events.append({"icon": "icon_trader", "text": tr("TRADER_ARRIVED")})
+	elif now >= trader_leave:                                       # не успел — уехал
+		trader_offer = {}
+		trader_next = now + randf_range(4.0, 6.0) * 3600.0
+
+
+# Подарок с учётом суточного потолка. Возвращает, сколько реально выдали (0 — потолок исчерпан).
+func _gift(res: String, amount: int) -> int:
+	var day := Time.get_date_string_from_system()
+	if day != bonus_day:
+		bonus_day = day
+		bonus_today = 0
+	amount = mini(amount, BONUS_DAY_CAP - bonus_today)
+	if amount <= 0:
+		return 0
+	bonus_today += amount
+	resources[res] = int(resources.get(res, 0)) + amount
+	_save()
+	return amount
+
+
+# 3) Находка работников фермы (зовёт farm_crew.gd в конце смены)
+func crew_find() -> void:
+	if randf() >= 0.10:
+		return
+	if randf() < 0.15:                                              # редко — деталь (деталям потолок не нужен, их мало)
+		var part: String = PARTS[randi() % PARTS.size()]
+		parts[part] = int(parts.get(part, 0)) + 1
+		_save()
+		events.append({"icon": "icon_find", "text": tr("FIND_PART") % tr("PART_" + part)})
+		return
+	var res: String = RESOURCES[randi() % RESOURCES.size()]
+	var got := _gift(res, randi_range(5, 15))
+	if got > 0:
+		events.append({"icon": "icon_find", "text": tr("FIND_RES") % [got, tr(RES_NAMES[res])]})
+
+
+# 4) Ящик с вертолёта: castle_outpost спрашивает после каждой разгрузки — ставить ли золотой ящик
+func heli_crate_ready() -> bool:
+	unloads += 1
+	return unloads % 5 == 0
+
+
+func collect_crate() -> int:
+	var got := _gift("metal", randi_range(10, 20))
+	events.append({"icon": "icon_bonus_crate", "text": tr("CRATE_GOT") % got if got > 0 else tr("CRATE_EMPTY")})
+	return got
+
+
+# 2) Торговец: можно ли купить и сама покупка
+func trader_can_buy() -> bool:
+	if trader_offer.is_empty():
+		return false
+	for res in trader_offer.give:
+		if int(resources.get(res, 0)) < int(trader_offer.give[res]):
+			return false
+	return true
+
+
+func trader_buy() -> bool:
+	if not trader_can_buy():
+		return false
+	for res in trader_offer.give:
+		resources[res] -= int(trader_offer.give[res])
+	for res in trader_offer.take:
+		if res == "part":
+			var part: String = PARTS[randi() % PARTS.size()]
+			parts[part] = int(parts.get(part, 0)) + 1
+		else:
+			resources[res] = int(resources.get(res, 0)) + int(trader_offer.take[res])
+	trader_offer = {}
+	trader_next = Time.get_unix_time_from_system() + randf_range(4.0, 6.0) * 3600.0
+	_save()
+	return true
+
+
+# ИЗМЕНЕНО 27.12.2026, 16:30: ФЕРМА ПОТОПТАНА — до этого unix-времени ферма не растит еду (см. finish_run и tick)
+const FARM_TRAMPLE_MIN := 45.0
+const FARM_TRAMPLE_MIN_TOP := 60.0         # ИЗМЕНЕНО 27.12.2026: верхняя граница случайного простоя
+const FARM_TRAMPLE_MAX := 120.0
+var farm_trampled_until := 0.0
+
+
+# Сколько минут ещё ферма стоит (0 — растёт). Нужна базе (показать вытоптанное поле) и окну здания.
+func farm_trampled_left() -> int:
+	return maxi(0, ceili((farm_trampled_until - Time.get_unix_time_from_system()) / 60.0))
+
+
+# ИЗМЕНЕНО 27.12.2026, 16:30 (рекомендация 2, утверждена): ПАЁК ДЛЯ ВЫЛАЗКИ.
+#   Перед вылазкой герою нужен паёк — RAID_FOOD еды. Есть еда — списываем, герой в полной силе.
+#   Нет — идёт голодным: бегает и стреляет на 15 % медленнее (HUNGRY_K). Так у еды появляется смысл и в бою.
+const RAID_FOOD := 25
+const HUNGRY_K := 0.85
+var raid_hungry := false
+
+
+# Вызывается кнопкой «В вылазку»: возвращает true, если герой поел
+func feed_raid_hero() -> bool:
+	raid_hungry = resources.wood < RAID_FOOD
+	if not raid_hungry:
+		resources.wood -= RAID_FOOD
+		_save()
+	return not raid_hungry
+
+
+const SORTIE_COST := {"metal": 100}       # ИЗМЕНЕНО 27.12.2026: только топливо (крышек нет)
 const SORTIE_DROP := 20.0
 
 func waves_for_threat() -> int:

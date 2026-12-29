@@ -101,6 +101,33 @@ func apply_graphics(root: Node) -> void:
 	for env_node in root.find_children("*", "WorldEnvironment", true, false):
 		if env_node.environment:
 			env_node.environment.glow_enabled = graphics != "low"
+			if Style.TOY:          # ИЗМЕНЕНО 28.12.2026: цветокоррекция «игрушки» — только в игрушечном стиле
+				_toy_look(env_node.environment)
+	# ИЗМЕНЕНО 27.12.2026 (игрушечный стиль): солнце теплее и ярче, тени мягче и светлее (не чёрные провалы)
+	for light in root.find_children("*", "DirectionalLight3D", true, false):
+		if Style.TOY and not light.has_meta("toy"):
+			light.set_meta("toy", true)
+			light.light_energy *= 1.12
+			light.light_color = light.light_color.lerp(Color(1.0, 0.95, 0.82), 0.5)
+			light.shadow_opacity = 0.72
+			light.shadow_blur = 2.5
+
+
+# ИГРУШЕЧНЫЙ ВИД (ИЗМЕНЕНО 27.12.2026, 14:50 — стиль Никиты: «сочные краски, пухлые зомби»).
+#   Без новых картинок, одной «цветокоррекцией» всей сцены (Environment.adjustment_*):
+#   • saturation 1.35 — цвета сочнее (серый асфальт остаётся серым, а трава, ящики, кнопки «горят»);
+#   • contrast 1.06 и brightness 1.04 — картинка светлее и чётче, без мутной серости;
+#   • ambient (свет «отовсюду») ярче — тени не чёрные, как в мультфильме.
+#   Метка "toy" на Environment — чтобы при повторном вызове (смена графики) не умножать второй раз.
+func _toy_look(env: Environment) -> void:
+	if env.has_meta("toy"):
+		return
+	env.set_meta("toy", true)
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.35
+	env.adjustment_contrast = 1.06
+	env.adjustment_brightness = 1.04
+	env.ambient_light_energy *= 1.15
 
 
 # ИЗМЕНЕНО 25.12, 18:00 (План 1, пункт 4): «ЛИШНЯЯ ЖИЗНЬ» — живые объекты для красоты, без которых можно играть.

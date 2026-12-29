@@ -80,10 +80,10 @@ func _spawn_walker(k: int) -> void:
 	# (на 0.65 м вбок от первого), в том же темпе; когда пара останавливается — поворачиваются друг
 	# к другу и «болтают» (жестикулируют). У ребёнка спутник — взрослый (мама/папа).
 	var w := {"node": node, "path": path, "i": i, "dir": 1 if randf() < 0.5 else -1,
-		"speed": (2.4 if kid else randf_range(1.0, 1.5)), "pause": 0.0, "arms": arms, "legs": legs, "kid": kid, "buddy": null}
+		"speed": (2.4 if kid else randf_range(1.0, 1.5)) * 0.8, "pause": 0.0, "arms": arms, "legs": legs, "kid": kid, "buddy": null}
 	if k % 3 == 0:
 		w.buddy = _make_buddy(k)
-		w.speed = minf(w.speed, 1.2)          # пара идёт не спеша, ребёнок подстраивается
+		w.speed = minf(w.speed, 1.2 * 0.8)          # пара идёт не спеша, ребёнок подстраивается
 	_walkers.append(w)
 
 

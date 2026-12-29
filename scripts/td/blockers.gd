@@ -19,11 +19,17 @@ extends RefCounted
 
 static var LIST: Array = []      # [{c: Vector2 (x, z), half: Vector2, rot: float}]
 static var DOORS: Array = []     # [Vector2 (x, z)] — точка сразу перед дверью, снаружи
+# ИЗМЕНЕНО 28.12.2026, 23:10 (Никита: «зомби выходят из дома, вылезают из окон, выходят из-за дома; на снегу — из-за деревьев»):
+#   дома и деревья карты запоминаем — от них считаются точки, откуда появляются зомби (game.gd → _spawn_point).
+static var HOUSES: Array = []    # [{c: Vector2 (x, z), half: Vector2, rot: float}]
+static var TREES: Array = []     # [Vector2 (x, z)]
 
 
 static func clear() -> void:
 	LIST.clear()
 	DOORS.clear()
+	HOUSES.clear()
+	TREES.clear()
 
 
 # Добавить прямоугольник. pos — центр (Vector3, берём x и z), size — полные размеры по X и Z, rot — поворот по Y.
@@ -46,13 +52,16 @@ static func height(b: Dictionary, p: Vector2) -> float:
 
 
 # ЧТО ПРЯМО ВПЕРЕДИ: ближайший предмет, в который зомби упрётся, если пойдёт прямо (+Z), не дальше look метров. Нет — пустой словарь
-static func ahead(p: Vector2, look: float) -> Dictionary:
+# ИЗМЕНЕНО 26.12.2026, 19:40: width — полуширина «коридора». Раньше смотрели тонкой линией ровно перед зомби,
+#   а обход уводил его в сторону раньше, чем линия упиралась в предмет — поэтому почти никто не лез.
+static func ahead(p: Vector2, look: float, width: float = 0.0) -> Dictionary:
 	for k in range(1, ceili(look / 0.25) + 1):
-		var q := p + Vector2(0, k * 0.25)
-		for b in LIST:
-			var l := _local(b, q)
-			if absf(l.x) < b.half.x and absf(l.y) < b.half.y:
-				return b
+		for dx in ([0.0] if width <= 0.0 else [0.0, -width, width]):
+			var q := p + Vector2(dx, k * 0.25)
+			for b in LIST:
+				var l := _local(b, q)
+				if absf(l.x) < b.half.x and absf(l.y) < b.half.y:
+					return b
 	return {}
 
 

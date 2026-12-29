@@ -41,6 +41,11 @@ var miss := false
 var is_bomb := false         # ИЗМЕНЕНО (21:20): ядро гарпии — при падении на башню маленький взрыв            # ИЗМЕНЕНО: снаряд-промах (летит в точку рядом с целью)
 var flak_radius := 0.0       # ИЗМЕНЕНО: зенитный снаряд — разрыв в воздухе, бьёт летающих в этом радиусе   # ИЗМЕНЕНО: пулемёт «Incendiary Belt» — эта пуля поджигает врага
 var tracer_length := 0.6
+# ИЗМЕНЕНО 29.12.2026 (Никита: «плевуны плюются шариками — никуда не годится; пусть слизью, которая тянется»):
+#   acid = true — КИСЛОТНЫЙ ПЛЕВОК: полупрозрачная вытянутая струя (как трассер, но толще и длиннее), по пути роняет
+#   капли, при попадании — кислотная клякса. Летит не всегда точно (промах выбирает Effects.acid_spit).
+var acid := false
+var _drip_t := 0.0
 # ИЗМЕНЕНО 24.12, 20:30 (Никита: «ядро пушки изменить на пулю, на снаряд; летит по траектории, но в 2 раза быстрее»):
 #   shell = true — вместо чугунного шара АРТИЛЛЕРИЙСКИЙ СНАРЯД: латунная гильза-корпус с тёмным носом,
 #   летит носом вперёд (поворачиваем по направлению полёта), за ним — светящийся трассер-хвост.
@@ -63,6 +68,10 @@ func _ready() -> void:
 		var glow := StandardMaterial3D.new()
 		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # светится сам, тень не нужна
 		glow.albedo_color = color
+		if acid:                                   # слизь полупрозрачная, а не светящаяся чёрточка
+			glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			glow.albedo_color = Color(color, 0.75)
+			streak.size = Vector3(radius, radius * 0.7, tracer_length)
 		material_override = glow
 		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		return
@@ -117,6 +126,11 @@ func _physics_process(delta: float) -> void:
 		if dir.length() > 0.001 and absf(dir.normalized().y) < 0.98:
 			look_at(global_position + dir, Vector3.UP)
 
+	if acid:                                       # капли слизи срываются с плевка и падают
+		_drip_t -= delta
+		if _drip_t <= 0.0:
+			_drip_t = 0.05
+			Effects.acid_drop(world, global_position, color)
 	# ИЗМЕНЕНО: дымный след убран — квадратные частицы в центре экрана выглядели как «пиксели».
 	# Ядро и так хорошо видно: тёмный шар + тень на земле.
 
@@ -144,6 +158,7 @@ func _make_shell() -> void:
 		var glow := StandardMaterial3D.new()
 		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow.render_priority = 10   # ИЗМЕНЕНО 28.12.2026, 19:00: свечение снаряда поверх пятен
 		glow.albedo_color = Color(1.0, 0.62, 0.2, 0.85)
 		_shell_mats = {"brass": brass, "nose": nose, "glow": glow}
 	var r := radius * 0.55
@@ -190,6 +205,8 @@ func _hit() -> void:
 				enemy.call("take_damage", damage, source)
 		queue_free()
 		return
+	if acid:                                       # кислотная клякса там, куда шлёпнулся плевок
+		Effects.acid_splash(world, hit_pos)
 	# Звук попадания во врага (по башне звучит её собственный «дзынь» в hero.gd)
 	# ИЗМЕНЕНО 24.12, 21:30: снаряд пушки при падении РВЁТСЯ — глухой взрыв с комьями земли (explosion.wav)
 	if shell:

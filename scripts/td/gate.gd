@@ -46,6 +46,8 @@ func _build() -> void:
 	# ИЗМЕНЕНО 23.12, 02:30 (Last Wall): стена теперь бетонная (blender_scripts/concrete_wall.py).
 	# 1) Текстуры от ChatGPT кладём по ИМЕНИ материала из Blender (см. TEXTURES ниже).
 	_apply_textures(model)
+	if TOY_WALL:
+		_build_toy_wall(model)        # ИЗМЕНЕНО 27.12.2026: набросок игрушечной стены из кусков ChatGPT
 	# 2) ИЗМЕНЕНО 26.12.2026, 19:20: прожекторов-ламп на вышках больше нет. Зомби, входя в луч и выходя из него, требовал другой шейдер — отсюда
 	#    рывки посреди боя. Днём этот свет и так почти не был виден.
 
@@ -53,8 +55,10 @@ func _build() -> void:
 # ИЗМЕНЕНО 23.12, 02:30: какая картинка на какой материал. Ключ — имя материала в Blender,
 # значение — [файл текстуры, сколько метров занимает одна плитка картинки].
 const TEXTURES := {
-	"Concrete": ["tex_op_concrete", 3.0],       # ИЗМЕНЕНО 24.12, 00:05: бетон из набора ChatGPT «аванпост»
-	"ConcreteDark": ["tex_op_concrete", 3.0],
+	# ИЗМЕНЕНО 27.12.2026: игрушечный бетон (ЗАДАНИЕ 10 ChatGPT). Стена — дуга, прямые куски листа sheet_wall_segment
+	#   на неё не ложатся, поэтому пока меняем только «краску», а форму оставляем.
+	"Concrete": ["tex_concrete_toy" if Style.TOY else "tex_op_concrete", 3.0],     # ИЗМЕНЕНО 28.12.2026: реалистичный — бетон «аванпост»
+	"ConcreteDark": ["tex_concrete_toy" if Style.TOY else "tex_op_concrete", 3.0],
 	"Steel": ["tex_metal_rust", 2.0],
 	"Container": ["tex_container", 1.5],
 	"Sandbag": ["tex_op_sandbags", 1.0],        # ИЗМЕНЕНО 24.12, 00:05
@@ -65,6 +69,58 @@ const TEXTURES := {
 # по мировым координатам, поэтому модели не нужна UV-развёртка, а плитки одного размера по всей стене.
 # Цвет материала из Blender сохраняем как оттенок (albedo_color умножается на картинку) — тёмный
 # бетон остаётся темнее светлого.
+# ===============================================================
+# ИЗМЕНЕНО 27.12.2026, 22:40 (Никита: «давай стену в игровом формате; не подойдёт — вернём»).
+# НАБРОСОК ИГРУШЕЧНОЙ СТЕНЫ. Вернуть старую — поставить TOY_WALL := false.
+#   Стена — дуга радиусом 65 м: на нашем экране (±15 м) она прогибается меньше чем на 2 м, почти прямая.
+#   Поэтому кладём прямые куски по 6 м (sheet_wall_segment) ВДОЛЬ дуги, каждый чуть повёрнут по касательной.
+#   Толщина нашей стены 3.4 м, а нарисованный кусок — 1.3 м. Значит, кусков два ряда: наружный (к полю) и внутренний
+#   (к камере), а между ними — настил из игрушечного бетона на высоте 3 м, на нём стоят люки и турели.
+#   В середине внутреннего ряда — ворота (sheet_wall_gate). Старая модель остаётся (в ней точки дыма, шестерни),
+#   но её сетки не рисуем.
+# ===============================================================
+const TOY_WALL := Style.TOY   # ИЗМЕНЕНО 28.12.2026: игрушечная стена — только в игрушечном стиле
+const SEG_XS := [-12.0, -6.0, 0.0, 6.0, 12.0]
+const ARC_R := 65.0                    # как в game.gd
+const HALF_DEPTH := 1.7
+
+func _build_toy_wall(model: Node3D) -> void:
+	const SheetB = preload("res://scripts/castle/sheet_building.gd")
+	if not SheetB.has_sheet("sheet_wall_segment"):
+		return
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visible = false
+	var row_off: float = HALF_DEPTH - SheetB.size_of("sheet_wall_segment").z / 2.0   # центр ряда от середины стены
+	var deck_mat := StandardMaterial3D.new()
+	deck_mat.albedo_texture = load("res://assets/textures/tex_concrete_toy.png")
+	deck_mat.uv1_triplanar = true
+	deck_mat.uv1_world_triplanar = true
+	deck_mat.uv1_scale = Vector3.ONE / 3.0
+	deck_mat.albedo_color = Color(0.92, 0.9, 0.86)
+	for x in SEG_XS:
+		# точка на дуге (в координатах ворот: центр окружности — (0, 0, ARC_R)) и поворот по касательной
+		var z: float = ARC_R - sqrt(ARC_R * ARC_R - x * x)
+		var rot: float = -atan2(x, sqrt(ARC_R * ARC_R - x * x))  # наклон касательной (минус: поворот в Godot против часовой)
+		var holder := Node3D.new()
+		holder.position = Vector3(x, 0, z)
+		holder.rotation.y = rot
+		add_child(holder)
+		var outer := SheetB.make("sheet_wall_segment")            # наружный ряд: «перед» листа (мешки, проволока) — к полю
+		outer.position = Vector3(0, 0, -row_off)
+		holder.add_child(outer)
+		var inner := SheetB.make("sheet_wall_gate" if x == 0.0 else "sheet_wall_segment")
+		inner.position = Vector3(0, 0, row_off)
+		inner.rotation.y = PI                                     # внутренний ряд «лицом» к нам: видно ворота и мешки
+		holder.add_child(inner)
+		var deck := MeshInstance3D.new()                           # настил сверху: на нём люки и турели
+		var bm := BoxMesh.new()
+		bm.size = Vector3(6.05, 0.5, HALF_DEPTH * 2.0 - 0.3)
+		deck.mesh = bm
+		deck.material_override = deck_mat
+		deck.position = Vector3(0, 2.75, 0)
+		holder.add_child(deck)
+
+
 func _apply_textures(model: Node3D) -> void:
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
@@ -126,12 +182,16 @@ var _regen_timer := 0.0
 var regen_speed := 1.0       # ИЗМЕНЕНО (21.12, 23:25): давление пара ускоряет ремонт стены
 
 
+# ИЗМЕНЕНО 29.12.2026 (Никита: «Мастерская чинит по 1 HP за 10 секунд — это на 1-м уровне»). Было: стена чинилась
+#   сама всегда. Стало: чинит МАСТЕРСКАЯ — regen_hp HP каждые 10 с (= уровень Мастерской; 0 — Мастерской нет, не чинится).
+var regen_hp := 0.0
+
 func _process(delta: float) -> void:
-	if not _is_destroyed and hp < max_hp:
+	if not _is_destroyed and hp < max_hp and regen_hp > 0.0:
 		_regen_timer += delta * regen_speed
 		if _regen_timer >= REGEN_INTERVAL:
 			_regen_timer = 0.0
-			heal(1.0)
+			heal(regen_hp)
 	else:
 		_regen_timer = 0.0
 	# Шестерни крутятся вокруг своей оси (в Godot это локальная ось Z — «лицом к врагам»).

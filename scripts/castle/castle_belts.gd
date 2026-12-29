@@ -56,12 +56,12 @@ func rebuild() -> void:
 	#   (наследие «паровой» эпохи) тянулись бы через весь двор и площадь — на военной базе их нет. Выключено.
 	return
 	for id in castle.PLOTS:                       # ИЗМЕНЕНО (23:38): у каждого построенного здания — рука-робот
-		if Profile.building_level(id) > 0:
+		if Profile.view_level(id) > 0:
 			_build_robot(id)
 	for r in ROUTES:
-		if Profile.building_level(r[0]) <= 0:
+		if Profile.view_level(r[0]) <= 0:
 			continue
-		if r[1] != "boiler" and Profile.building_level(r[1]) <= 0:
+		if r[1] != "boiler" and Profile.view_level(r[1]) <= 0:
 			continue
 		_build_belt(_route_points(r[0], r[1], r[3]), r[2])
 

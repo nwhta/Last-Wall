@@ -3,18 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://chvf2ncimvxao"
-path="res://.godot/imported/hero_bigjoe_hero_bigjoe_skin.png-2c5d5cb9fcbbb448cdd8488c04fb4882.ctex"
+path.s3tc="res://.godot/imported/hero_bigjoe_hero_bigjoe_skin.png-2c5d5cb9fcbbb448cdd8488c04fb4882.s3tc.ctex"
+path.etc2="res://.godot/imported/hero_bigjoe_hero_bigjoe_skin.png-2c5d5cb9fcbbb448cdd8488c04fb4882.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "e5fb62cd42d50154a9209e526d679adb"
+"md5": "5f7b6c17b2fb6a834f4fd352975293c2"
 }
 
 [deps]
 
 source_file="res://assets/models/people/hero_bigjoe_hero_bigjoe_skin.png"
-dest_files=["res://.godot/imported/hero_bigjoe_hero_bigjoe_skin.png-2c5d5cb9fcbbb448cdd8488c04fb4882.ctex"]
+dest_files=["res://.godot/imported/hero_bigjoe_hero_bigjoe_skin.png-2c5d5cb9fcbbb448cdd8488c04fb4882.s3tc.ctex", "res://.godot/imported/hero_bigjoe_hero_bigjoe_skin.png-2c5d5cb9fcbbb448cdd8488c04fb4882.etc2.ctex"]
 
 [params]
 

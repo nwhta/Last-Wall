@@ -25,7 +25,7 @@ const COURT_MAX_Z := 10.3
 const PATH_WIDTH := 1.1
 const TILE_STEP := 0.55         # шаг плиток вдоль дорожки
 const STALL_COUNT := 7
-const GUARD_SPEED := 1.0
+const GUARD_SPEED := 1.0 * 0.8  # ИЗМЕНЕНО 27.12.2026, 01:50 (План 4, п.8): люди на 20% медленнее
 
 var plots := {}                 # castle.gd передаёт свои площадки (id → центр)
 var plot_size := 5.0
@@ -451,6 +451,8 @@ func _person(body: Color, hat: Color = Color(0.3, 0.2, 0.12)) -> Node3D:
 	var head := SphereMesh.new()
 	head.radius = 0.17
 	head.height = 0.34
+	head.radial_segments = 10      # ИЗМЕНЕНО 30.12.2026 00:20: по умолчанию 64×32 = 4224 треугольника на одну голову
+	head.rings = 6
 	var h := MeshInstance3D.new()
 	h.mesh = head
 	h.material_override = _mat(Color(0.92, 0.75, 0.6))

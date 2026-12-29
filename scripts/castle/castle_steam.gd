@@ -64,7 +64,7 @@ func rebuild() -> void:
 		_riser(exit_pt, Vector3(-side, 0, 0), segs)
 		_gauge(exit_pt + Vector3(side * 0.6, PIPE_Y + 0.35, 0.6), side)
 	for id in castle.PLOTS:
-		if Profile.building_level(id) <= 0:
+		if Profile.view_level(id) <= 0 or id == "farm":   # ИЗМЕНЕНО 27.12.2026: к Ферме за стеной трубы не тянем
 			continue
 		var c: Vector3 = castle.PLOTS[id]
 		var to_keep := Vector3(keep.x - c.x, 0, keep.z - c.z).normalized()   # сторона здания, глядящая на донжон

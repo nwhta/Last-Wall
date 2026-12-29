@@ -169,6 +169,25 @@ def paint(m,P,N,kind):
     if m=='boot': w=np.clip((.09-P[:,1])*9+.25*n1,0,.6)[:,None]; c=c*(1-w)+C('6a5a44')*w
     if m in('pants','camo','camo2'): pass
     return c
+PROJ=None   # {'views': [(img, box, axis_h, sign, cx_axis)], 'ext': ...} — см. make_heroes2.py
+def project(P,N):
+    """Цвет с листа для точек P (модель: +y вверх, лицом в −z). Возвращает (цвет, вес 0..1 — нашёлся ли рисунок)."""
+    out=np.zeros((len(P),3),np.float32); wsum=np.zeros(len(P),np.float32)
+    for v in PROJ['views']:
+        im,(x0,y0,x1,y1),hax,sgn,dirv,yr,hr=v['img'],v['box'],v['h'],v['sign'],v['dir'],v['yr'],v['hr']
+        w=np.clip(N@np.array(dirv,np.float32),0,1)**2
+        if not w.any(): continue
+        # по горизонтали: координата модели hax (0=x, 2=z) → пиксели; по вертикали: yr — какая ось модели вверх на картинке
+        hv=P[:,hax]; vv=P[:,yr]
+        H=im.shape[0]; W=im.shape[1]
+        px=(x0+x1)/2+sgn*(hv-hr[0])*hr[1]
+        py=y1-(vv-v['vmin'])*v['vs'] if not v.get('top') else (y0+y1)/2+(vv)*v['vs']
+        ix=np.clip(px.astype(int),0,W-1); iy=np.clip(py.astype(int),0,H-1)
+        col=im[iy,ix,:3]; al=im[iy,ix,3]
+        ok=(px>=x0)&(px<x1)&(py>=y0)&(py<y1)&(al>0.5)
+        ww=w*ok
+        out+=col*ww[:,None]; wsum+=ww
+    return out/np.maximum(wsum,1e-6)[:,None], np.clip(wsum*2.5,0,1)
 def texture(parts,tris,W=512):
     # tris: [(узел, uv(3,2), pos(3,3))]; заливаем каждый треугольник точками
     img=np.zeros((W,W,3),np.float32); has=np.zeros((W,W),bool); by={}
@@ -189,7 +208,22 @@ def texture(parts,tris,W=512):
         for u in set(names):
             s=np.isin(mi,[i for i,nm in enumerate(names) if nm==u])
             if s.any(): c[s]=paint(u,P[s],N[s],KIND)
-        sh=(.86+.2*N[:,1]-.1*N[:,2])*ao; img[Y,X]=c*sh[:,None]*1.12; has[Y,X]=True
+        sh=(.86+.2*N[:,1]-.1*N[:,2])*ao
+        # ИЗМЕНЕНО 26.12.2026, 20:40: РИСУНОК С ЛИСТА ChatGPT (PROJ задаёт make_heroes2.py). Каждую точку тела красим цветом
+        #   с того вида листа, куда она смотрит: спереди/сзади/слева/справа (у собаки ещё сверху). Вес вида — насколько точка к нему повёрнута.
+        #   Руки, кисти и оружие в листе в другой позе (А-поза), поэтому их оставляем своей краской.
+        if PROJ:
+            bones=np.array(getattr(m,'b',['']*len(names)))[mi] if hasattr(m,'b') else np.array(['']*len(P))
+            skip=np.array([str(b).startswith(('arm_','fore_','hand_','gun')) for b in bones])
+            pc,pw=project(P,N)
+            k=np.clip(pw*(~skip),0,1)[:,None]*.9
+            c0=c.copy(); c=c*(1-k)+pc*k; sh=sh*(1-k[:,0])+np.sqrt(np.clip(sh,0,2))*k[:,0]
+            # рукава и перчатки: та же ткань, что и на теле, — переносим её новый цвет (во сколько раз изменился цвет ткани на теле)
+            for u in set(names):
+                s_all=np.isin(mi,[i for i,nm in enumerate(names) if nm==u]); a=s_all&~skip&(k[:,0]>.3); b=s_all&skip
+                if a.sum()>30 and b.any():
+                    ratio=np.clip(c[a].mean(0)/np.maximum(c0[a].mean(0),1e-3),.4,2.5); c[b]=np.clip(c[b]*ratio,0,1)
+        img[Y,X]=c*sh[:,None]*1.12; has[Y,X]=True
     idx=nd.distance_transform_edt(~has,return_distances=False,return_indices=True); return np.clip(img[tuple(idx)],0,1)
 def mesh(m,h=.0065):
     lo=V3(-.62,-.02,-.78); hi=V3(.62,1.9,.42); ax=[np.arange(lo[i],hi[i],h,np.float32) for i in range(3)]

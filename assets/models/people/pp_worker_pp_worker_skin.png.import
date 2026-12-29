@@ -3,18 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://vfcc30o7ia2w"
-path="res://.godot/imported/pp_worker_pp_worker_skin.png-4c1372e39dc66abe13498999a0fa215b.ctex"
+path.s3tc="res://.godot/imported/pp_worker_pp_worker_skin.png-4c1372e39dc66abe13498999a0fa215b.s3tc.ctex"
+path.etc2="res://.godot/imported/pp_worker_pp_worker_skin.png-4c1372e39dc66abe13498999a0fa215b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "2a0112ae584d121dff0468f9bc1cefbe"
+"md5": "41fa1adc10701d8e0711ecd3d47ada3c"
 }
 
 [deps]
 
 source_file="res://assets/models/people/pp_worker_pp_worker_skin.png"
-dest_files=["res://.godot/imported/pp_worker_pp_worker_skin.png-4c1372e39dc66abe13498999a0fa215b.ctex"]
+dest_files=["res://.godot/imported/pp_worker_pp_worker_skin.png-4c1372e39dc66abe13498999a0fa215b.s3tc.ctex", "res://.godot/imported/pp_worker_pp_worker_skin.png-4c1372e39dc66abe13498999a0fa215b.etc2.ctex"]
 
 [params]
 

@@ -4,8 +4,11 @@
 #   как стрелка часов. Полная — светится и «дышит». badge — маленькое число в углу (сколько усилителей в запасе).
 extends Button
 
-const PLATE = preload("res://assets/ui/arcade/arc_round_blue.png")
-const PLATE_READY = preload("res://assets/ui/arcade/arc_round_green.png")
+# ИЗМЕНЕНО 28.12.2026, 18:40: в реалистичном стиле — стальной кругляш с заклёпками; «готова» — тот же кругляш с зелёным
+#   отсветом (READY_TINT), а не глянцевый зелёный шарик
+const PLATE = preload("res://assets/ui/arcade/arc_round_blue.png") if Style.TOY else preload("res://assets/ui/button_round.png")
+const PLATE_READY = preload("res://assets/ui/arcade/arc_round_green.png") if Style.TOY else preload("res://assets/ui/button_round.png")
+const READY_TINT := Color.WHITE if Style.TOY else Color(0.75, 1.25, 0.7)
 
 var icon_tex: Texture2D
 var badge := ""
@@ -31,7 +34,7 @@ func _draw() -> void:
 	var r := size.x * 0.5
 	var c := size * 0.5
 	var ready := fill >= 1.0
-	draw_texture_rect(PLATE_READY if ready else PLATE, Rect2(Vector2.ZERO, size), false)
+	draw_texture_rect(PLATE_READY if ready else PLATE, Rect2(Vector2.ZERO, size), false, READY_TINT if ready else Color.WHITE)
 	if icon_tex:
 		var s := size.x * 0.66
 		draw_texture_rect(icon_tex, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color.WHITE if ready else Color(0.75, 0.75, 0.8))

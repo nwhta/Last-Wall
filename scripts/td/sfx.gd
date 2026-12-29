@@ -20,6 +20,7 @@ const SOUNDS := {
 	"hit":         [preload("res://assets/sounds/hit.wav"), -8.0, 0.04],
 	"enemy_death": [preload("res://assets/sounds/enemy_death.wav"), -6.0, 0.06],
 	"wall_hit":    [preload("res://assets/sounds/wall_hit.wav"), -7.0, 0.12],
+	"armor_break": [preload("res://assets/sounds/armor_break.wav"), -6.0, 0.05],   # ИЗМЕНЕНО 29.12.2026: «тынь» — щиток брони разбит
 	"tower_hit":   [preload("res://assets/sounds/tower_hit.wav"), -5.0, 0.1],
 	"level_up":    [preload("res://assets/sounds/level_up.wav"), -3.0, 0.3],
 	"mortar":      [preload("res://assets/sounds/mortar.wav"), -4.0, 0.08],   # ИЗМЕНЕНО
@@ -56,7 +57,7 @@ const SOUNDS := {
 #   одинаково. Файла ещё нет — играет старый звук из SOUNDS. Поэтому записи можно просто класть в папку по одной.
 const REAL := {
 	"cannon": ["t7_cannon_1", "t7_cannon_2"], "gatling": ["t7_mg_1", "t7_mg_2", "t7_mg_3", "t7_mg_4"],
-	"mortar": ["t7_shotgun_1", "t7_shotgun_2"], "flak": ["t7_rifle_1", "t7_rifle_2", "t7_rifle_3"], "tesla": ["t7_tesla"],
+	"mortar": ["t7_shotgun_1", "t7_shotgun_2"], "flak": ["t7_flak_1", "t7_flak_2"], "tesla": ["t7_tesla"],   # ИЗМЕНЕНО 26.12.2026, 19:20: у зенитки свои выстрелы (было — винтовка)
 	"gauss": ["t7_rail_shot"], "rail_charge": ["t7_rail_charge"], "rail_vent": ["t7_rail_vent"], "flame": ["t7_flame_loop"], "flame_start": ["t7_flame_start"], "flame_end": ["t7_flame_end"],
 	"explosion": ["t7_explosion_1", "t7_explosion_2", "t7_explosion_3"], "barrel": ["t7_barrel_boom"],
 	"hit": ["t7_flesh_1", "t7_flesh_2", "t7_flesh_3", "t7_flesh_4"], "enemy_death": ["t7_zdeath_1", "t7_zdeath_2", "t7_zdeath_3", "t7_zdeath_4"],
@@ -66,12 +67,20 @@ const REAL := {
 	"build": ["t7_build"], "door": ["t7_door_open"], "war_horn": ["t7_siren"], "boss_roar": ["t7_boss_roar"],
 	"new_level": ["t7_levelup_1", "t7_levelup_2"], "chest_open": ["t7_reward"],
 	"rifle": ["t7_rifle_1", "t7_rifle_2", "t7_rifle_3"], "minigun": ["t7_minigun_loop"], "rocket": ["t7_rocket"],
-	"reload": ["t7_reload"], "bite": ["t7_zattack_1", "t7_zattack_2"], "run_scream": ["t7_run_scream"], "boss_step": ["t7_boss_step"],
+	"bark": ["t9_bark_1", "t9_bark_2"],
+	"farm_lost": ["t10_farm_lost"],
+	"click_empty": ["t12_click_empty"],   # ИЗМЕНЕНО 27.12.2026: щелчок без патронов (ЗАДАНИЕ 12; пока файла нет — звук перезарядки)   # ИЗМЕНЕНО 27.12.2026: грустное «ва-ва-ва-ваа» — зомби потоптали ферму (временный, сделан кодом)   # ИЗМЕНЕНО 27.12.2026: лай Рекса (задание 9, часть I)
+	"reload": ["t7_reload"], "bite": ["t7_zattack_1", "t7_zattack_2"], "run_scream": ["t7_zattack_1", "t7_zattack_2"], "boss_step": ["t7_boss_step"],
 	"gate_break": ["t7_gate_break"], "victory": ["t7_victory"], "defeat": ["t7_defeat"], "truck_in": ["t7_truck_arrive"],
 	"truck_stop": ["t7_truck_inside"], "truck_out": ["t7_truck_leave"], "hangar": ["t7_hangar_gate"], "ricochet": ["t7_ricochet_1", "t7_ricochet_2"],
+	# ИЗМЕНЕНО 26.12.2026, 19:20 (задание 8, часть E): звуки вылазки
+	"search": ["t8_search"], "safe": ["t8_safe"], "locker": ["t8_locker"], "drawer": ["t8_drawer"], "pickup": ["t8_pickup"],
+	"gate_heavy": ["t8_gate_heavy"], "applause": ["arc_victory"], "throw": ["t8_throw"], "heal": ["t8_heal"], "mortar_shot": ["t8_mortar_shot"], "mortar_land": ["t8_mortar_land"],
 }
 # Новые имена, пока записи нет: какой старый звук сыграть вместо них. Нет и здесь — тишина.
-const STAND_IN := {"barrel": "explosion", "acid": "hiss", "spikes": "tower_hit", "door": "build", "boss_roar": "crumble",
+# ИЗМЕНЕНО 27.12.2026 (Никита): run_scream — рык вместо тонкого визга; стоны, удары и сирена тише и реже.
+const STAND_IN := {"bark": "boss_roar",   # ИЗМЕНЕНО 27.12.2026: лай Рекса — пока нет файла, звучит рык
+	"click_empty": "reload", "barrel": "explosion", "acid": "hiss", "spikes": "tower_hit", "door": "build", "boss_roar": "crumble",
 	"rifle": "gatling", "minigun": "gatling", "rocket": "cannon", "gore": "enemy_death", "ricochet": "tower_hit"}
 # Громкость НОВЫХ записей (дБ) и пауза между повторами (с). Записи выровнены по громкости, поэтому числа — это просто «важность»:
 #   пушка и взрывы громкие, пулемёт (стреляет часто) и попадания тише, стоны — фон.
@@ -79,10 +88,12 @@ const REAL_MIX := {
 	"cannon": [-4.0, 0.05], "gatling": [-13.0, 0.06], "mortar": [-6.0, 0.08], "flak": [-14.0, 0.12], "tesla": [-9.0, 0.08], "gauss": [-3.0, 0.3],
 	"rail_charge": [-8.0, 0.3], "rail_vent": [-11.0, 0.3], "flame": [-9.0, 0.0], "flame_start": [-7.0, 0.3], "flame_end": [-9.0, 0.3],
 	"explosion": [-6.0, 0.12], "barrel": [-4.0, 0.12], "hit": [-15.0, 0.06], "enemy_death": [-13.0, 0.15], "gore": [-10.0, 0.12],
-	"groan": [-17.0, 1.2], "bite": [-14.0, 0.3], "run_scream": [-16.0, 3.0], "wall_hit": [-9.0, 0.15], "tower_hit": [-10.0, 0.12],
+	"groan": [-19.0, 2.0], "bite": [-16.0, 0.4], "run_scream": [-18.0, 4.0], "wall_hit": [-12.0, 0.25], "tower_hit": [-13.0, 0.2],
 	"whistle": [-10.0, 0.3], "acid": [-10.0, 0.12], "sizzle": [-16.0, 0.8], "hiss": [-19.0, 0.6], "spikes": [-6.0, 0.5], "build": [-7.0, 0.5],
-	"door": [-8.0, 0.5], "war_horn": [-9.0, 3.0], "boss_roar": [-5.0, 1.0], "boss_step": [-12.0, 0.3], "new_level": [-10.0, 0.3],
+	"door": [-8.0, 0.5], "war_horn": [-13.0, 6.0], "boss_roar": [-5.0, 1.0], "boss_step": [-12.0, 0.3], "new_level": [-10.0, 0.3],
 	"chest_open": [-8.0, 0.3], "rifle": [-13.0, 0.06], "reload": [-9.0, 0.3], "ricochet": [-13.0, 0.12], "gate_break": [-4.0, 1.0],
+	"search": [-10.0, 1.5], "safe": [-7.0, 0.5], "locker": [-8.0, 0.3], "drawer": [-8.0, 0.3], "pickup": [-11.0, 0.08],
+	"farm_lost": [-6.0, 2.0], "click_empty": [-12.0, 1.0], "gate_heavy": [-6.0, 1.0], "applause": [-12.0, 2.0], "throw": [-10.0, 0.2], "heal": [-6.0, 1.0], "mortar_shot": [-6.0, 0.3], "mortar_land": [-9.0, 0.3],
 	"victory": [-6.0, 1.0], "defeat": [-6.0, 1.0], "truck_in": [-14.0, 2.0], "truck_stop": [-14.0, 2.0], "truck_out": [-14.0, 2.0], "hangar": [-14.0, 2.0],
 }
 var _real := {}                     # имя → [загруженные записи]

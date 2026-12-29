@@ -3,18 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bipmkgwnphirp"
-path="res://.godot/imported/pp_sniper_pp_sniper_skin.png-f5044470f5d114bb209c3f27d45c8401.ctex"
+path.s3tc="res://.godot/imported/pp_sniper_pp_sniper_skin.png-f5044470f5d114bb209c3f27d45c8401.s3tc.ctex"
+path.etc2="res://.godot/imported/pp_sniper_pp_sniper_skin.png-f5044470f5d114bb209c3f27d45c8401.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "ac1a937810ae620cfec273d4cfdc7ac9"
+"md5": "6a3863a54a9264615ac9d38c470726ad"
 }
 
 [deps]
 
 source_file="res://assets/models/people/pp_sniper_pp_sniper_skin.png"
-dest_files=["res://.godot/imported/pp_sniper_pp_sniper_skin.png-f5044470f5d114bb209c3f27d45c8401.ctex"]
+dest_files=["res://.godot/imported/pp_sniper_pp_sniper_skin.png-f5044470f5d114bb209c3f27d45c8401.s3tc.ctex", "res://.godot/imported/pp_sniper_pp_sniper_skin.png-f5044470f5d114bb209c3f27d45c8401.etc2.ctex"]
 
 [params]
 

@@ -99,6 +99,7 @@ static func merge_static(owner: Node3D, skip_in: Dictionary = {}) -> int:
 		big.mesh = st.commit()
 		big.material_override = mat
 		big.name = "Merged"
+		big.set_meta("merged_big", true)   # ИЗМЕНЕНО 29.12.2026: метка склейки — имя Godot может поменять
 		owner.add_child(big)
 		for pair in list:
 			var mi: Node = pair[0]
